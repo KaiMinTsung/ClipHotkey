@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import ChannelList from "./components/ChannelList";
-import { FilmIcon, MoonIcon, SunIcon } from "./components/Icons";
+import { FilmIcon, GearIcon, MoonIcon, SunIcon } from "./components/Icons";
 import HotkeyEditor from "./components/HotkeyEditor";
 import RecentClips from "./components/RecentClips";
+import SettingsPage from "./components/SettingsPage";
 import ToastStack from "./components/Toast";
 import { useAppState } from "./hooks/useAppState";
 import type { DependencyStatus } from "./types";
@@ -17,6 +18,8 @@ export default function App() {
     toasts,
     loading,
     loadError,
+    settingsRequest,
+    updateSettings,
     addChannel,
     removeChannel,
     setActiveChannel,
@@ -35,6 +38,11 @@ export default function App() {
   } = useAppState();
 
   const [dependencies, setDependencies] = useState<DependencyStatus | null>(null);
+  const [view, setView] = useState<"dashboard" | "settings">("dashboard");
+
+  useEffect(() => {
+    if (settingsRequest > 0) setView("settings");
+  }, [settingsRequest]);
 
   useEffect(() => {
     invoke<DependencyStatus>("test_dependencies")
@@ -84,6 +92,15 @@ export default function App() {
           <button
             type="button"
             className="icon-button"
+            onClick={() => setView(view === "settings" ? "dashboard" : "settings")}
+            aria-label={view === "settings" ? "Back to dashboard" : "Open settings"}
+            title={view === "settings" ? "Back to dashboard" : "Settings"}
+          >
+            <GearIcon />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
             onClick={toggleTheme}
             aria-label={`Switch to ${config?.theme === "dark" ? "light" : "dark"} theme`}
             title={`Switch to ${config?.theme === "dark" ? "light" : "dark"} theme`}
@@ -102,34 +119,48 @@ export default function App() {
             <span>{loadError}</span>
           </div>
         ) : config ? (
-          <div className="panel-stack">
-            <ChannelList
-              channels={config.channels}
-              statuses={statuses}
-              activeChannel={config.active_channel}
-              bufferSeconds={config.buffer_seconds}
-              hotkeys={config.hotkeys}
-              onAdd={addChannel}
-              onRemove={removeChannel}
-              onSelect={setActiveChannel}
-            />
-            <HotkeyEditor
-              hotkeys={config.hotkeys}
+          view === "settings" ? (
+            <SettingsPage
+              config={config}
               conflicts={conflicts}
-              onBinding={setHotkeyBinding}
-              onSeconds={setHotkeySeconds}
-              onEnabled={setHotkeyEnabled}
-              onAdd={addHotkey}
-              onRemove={removeHotkey}
+              onUpdate={updateSettings}
+              onHotkeyBinding={setHotkeyBinding}
+              onHotkeySeconds={setHotkeySeconds}
+              onHotkeyEnabled={setHotkeyEnabled}
+              onAddHotkey={addHotkey}
+              onRemoveHotkey={removeHotkey}
+              onBack={() => setView("dashboard")}
             />
-            <RecentClips
-              clips={clips}
-              onPlay={playClip}
-              onOpenFolder={openClipsFolder}
-              onRename={renameClip}
-              onDelete={deleteClip}
-            />
-          </div>
+          ) : (
+            <div className="panel-stack">
+              <ChannelList
+                channels={config.channels}
+                statuses={statuses}
+                activeChannel={config.active_channel}
+                bufferSeconds={config.buffer_seconds}
+                hotkeys={config.hotkeys}
+                onAdd={addChannel}
+                onRemove={removeChannel}
+                onSelect={setActiveChannel}
+              />
+              <HotkeyEditor
+                hotkeys={config.hotkeys}
+                conflicts={conflicts}
+                onBinding={setHotkeyBinding}
+                onSeconds={setHotkeySeconds}
+                onEnabled={setHotkeyEnabled}
+                onAdd={addHotkey}
+                onRemove={removeHotkey}
+              />
+              <RecentClips
+                clips={clips}
+                onPlay={playClip}
+                onOpenFolder={openClipsFolder}
+                onRename={renameClip}
+                onDelete={deleteClip}
+              />
+            </div>
+          )
         ) : null}
       </main>
 

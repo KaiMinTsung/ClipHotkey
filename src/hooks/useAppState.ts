@@ -26,6 +26,8 @@ export interface AppStateApi {
   toasts: Toast[];
   loading: boolean;
   loadError: string | null;
+  settingsRequest: number;
+  updateSettings: (mutate: (config: AppConfig) => AppConfig) => void;
   addChannel: (raw: string) => boolean;
   removeChannel: (channel: string) => void;
   setActiveChannel: (channel: string) => void;
@@ -58,6 +60,7 @@ export function useAppState(): AppStateApi {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [settingsRequest, setSettingsRequest] = useState(0);
 
   const configRef = useRef<AppConfig | null>(null);
   const hotkeyRequestId = useRef(0);
@@ -140,6 +143,9 @@ export function useAppState(): AppStateApi {
         case "error":
           pushToast("error", "ClipHotkey", event.payload);
           break;
+        case "open-settings":
+          setSettingsRequest((count) => count + 1);
+          break;
       }
     },
     [pushToast],
@@ -161,6 +167,24 @@ export function useAppState(): AppStateApi {
         setConfig(current);
         pushToast("error", "Could not save settings", String(error));
       }
+    },
+    [pushToast],
+  );
+
+  /// Persists settings through the narrow command so presentation/feedback
+  /// changes do not tear down active ffmpeg buffers.
+  const updateSettings = useCallback(
+    (mutate: (current: AppConfig) => AppConfig) => {
+      const current = configRef.current;
+      if (!current) return;
+      const next = mutate(current);
+      configRef.current = next;
+      setConfig(next);
+      invoke("update_settings", { config: next }).catch((error: unknown) => {
+        configRef.current = current;
+        setConfig(current);
+        pushToast("error", "Could not save settings", String(error));
+      });
     },
     [pushToast],
   );
@@ -215,11 +239,11 @@ export function useAppState(): AppStateApi {
   );
 
   const toggleTheme = useCallback(() => {
-    void applyConfig((config) => ({
+    updateSettings((config) => ({
       ...config,
       theme: config.theme === "dark" ? "light" : "dark",
     }));
-  }, [applyConfig]);
+  }, [updateSettings]);
 
   const clipNow = useCallback(() => {
     const current = configRef.current;
@@ -374,6 +398,8 @@ export function useAppState(): AppStateApi {
     toasts,
     loading,
     loadError,
+    settingsRequest,
+    updateSettings,
     addChannel,
     removeChannel,
     setActiveChannel,

@@ -1,9 +1,10 @@
 use crate::config::{
-    check_dependencies, find_conflicts, normalize_binding, AppConfig, DependencyStatus,
-    HotkeyConfig,
+    check_dependencies, find_conflicts, needs_buffer_restart, normalize_binding, AppConfig,
+    DependencyStatus, HotkeyConfig,
 };
 use crate::error::AppError;
 use crate::events::{emit, AppEvent};
+use crate::notifications;
 use crate::{hotkeys, AppState};
 use std::collections::HashMap;
 use std::fs;
@@ -12,6 +13,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::events::ChannelStatus;
 use crate::clip::{self, ClipMeta};
 use std::path::PathBuf;
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_shell::ShellExt;
 
 pub fn perform_clip(
@@ -38,6 +40,13 @@ pub fn perform_clip(
     };
 
     emit(app, AppEvent::ClipSaved(meta.clone()));
+
+    let (notifications_enabled, sound_enabled) = state
+        .config
+        .lock()
+        .map(|config| (config.notifications, config.sound))
+        .unwrap_or((true, true));
+    notifications::on_clip_saved(app, &meta, notifications_enabled, sound_enabled);
     Ok(meta)
 }
 
@@ -93,6 +102,62 @@ pub fn update_config(
     app: AppHandle,
 ) -> Result<(), AppError> {
     persist_and_apply(&app, config, &state)
+}
+
+/// Settings-page save path. Presentation and feedback changes persist without
+/// tearing down live buffers; capture-affecting changes still re-apply.
+#[tauri::command]
+pub fn update_settings(
+    config: AppConfig,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let mut config = config;
+    config.validate()?;
+    let previous = current_config(&state)?;
+    let hotkeys_changed = previous.hotkeys != config.hotkeys;
+    let restart_buffers = needs_buffer_restart(&previous, &config);
+
+    config.save(&state.config_path)?;
+    {
+        let mut current = state
+            .config
+            .lock()
+            .map_err(|error| AppError::Other(format!("Settings are unavailable: {error}")))?;
+        *current = config.clone();
+    }
+
+    if config.start_with_system != previous.start_with_system {
+        if config.start_with_system {
+            app.autolaunch()
+                .enable()
+                .map_err(|error| AppError::Other(format!("Could not enable autostart: {error}")))?;
+        } else {
+            app.autolaunch()
+                .disable()
+                .map_err(|error| AppError::Other(format!("Could not disable autostart: {error}")))?;
+        }
+    }
+
+    if restart_buffers {
+        let mut buffers = state.buffers.lock().map_err(|error| {
+            AppError::Other(format!("Buffer manager is unavailable: {error}"))
+        })?;
+        buffers.stop_all();
+        buffers.apply_config(&config);
+        buffers.sync_channels(&config);
+    }
+
+    if hotkeys_changed {
+        if let Err(error) = hotkeys::register_all(&app, &config.hotkeys) {
+            emit(
+                &app,
+                AppEvent::Error(format!("Could not register hotkeys: {error}")),
+            );
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 fn current_config(state: &State<'_, AppState>) -> Result<AppConfig, AppError> {
@@ -280,17 +345,24 @@ pub fn delete_clip(path: PathBuf, state: State<'_, AppState>) -> Result<(), AppE
     clip::delete_clip(&state.app_data_dir, &path)
 }
 
-#[tauri::command]
-pub fn open_clips_folder(
-    state: State<'_, AppState>,
-    app: AppHandle,
-) -> Result<(), AppError> {
-    let folder = current_config(&state)?.output_dir;
+pub fn open_clips_folder_command(app: &AppHandle) -> Result<(), AppError> {
+    let folder = app
+        .state::<AppState>()
+        .config
+        .lock()
+        .map_err(|error| AppError::Other(format!("Settings are unavailable: {error}")))?
+        .output_dir
+        .clone();
     fs::create_dir_all(&folder)?;
     #[allow(deprecated)]
     app.shell()
         .open(folder.to_string_lossy().to_string(), None)
         .map_err(|error| AppError::Other(format!("Could not open clips folder: {error}")))
+}
+
+#[tauri::command]
+pub fn open_clips_folder(app: AppHandle) -> Result<(), AppError> {
+    open_clips_folder_command(&app)
 }
 
 #[tauri::command]

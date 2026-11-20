@@ -63,4 +63,5 @@ export type AppEventPayload =
   | { type: "channel-status"; payload: ChannelStatus }
   | { type: "buffer-status"; payload: ChannelStatus }
   | { type: "clip-saved"; payload: ClipMeta }
-  | { type: "error"; payload: string };
+  | { type: "error"; payload: string }
+  | { type: "open-settings"; payload: null };

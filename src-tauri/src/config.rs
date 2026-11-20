@@ -43,7 +43,7 @@ pub enum Theme {
     Light,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HotkeyConfig {
     pub id: String,
     pub binding: String,
@@ -193,6 +193,16 @@ impl AppConfig {
     }
 }
 
+/// Settings that only affect presentation or feedback must not tear down live
+/// ffmpeg capture sessions when they are saved.
+pub fn needs_buffer_restart(old: &AppConfig, new: &AppConfig) -> bool {
+    old.quality != new.quality
+        || old.buffer_seconds != new.buffer_seconds
+        || old.channels != new.channels
+        || old.active_channel != new.active_channel
+        || old.streamlink_path != new.streamlink_path
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct DependencyStatus {
     pub ffmpeg: bool,
@@ -311,6 +321,58 @@ mod tests {
         ];
 
         assert!(find_conflicts(&hotkeys).is_empty());
+    }
+
+    #[test]
+    fn updating_config_persists_settings_and_keeps_buffer_valid() {
+        let dir = std::env::temp_dir().join(format!(
+            "cliphotkey_cfg_test_{}_{}",
+            std::process::id(),
+            chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = AppConfig::config_path(&dir);
+
+        let mut config = AppConfig::default();
+        config.notifications = false;
+        config.sound = false;
+        config.minimize_to_tray = false;
+        config.output_dir = dir.join("clips");
+        config.hotkeys[0].seconds = 60;
+        config.buffer_seconds = 10;
+        config.validate().unwrap();
+        assert_eq!(config.buffer_seconds, 75);
+        config.save(&path).unwrap();
+
+        let loaded = AppConfig::load(&path).unwrap();
+        assert!(!loaded.notifications);
+        assert!(!loaded.sound);
+        assert!(!loaded.minimize_to_tray);
+        assert_eq!(loaded.output_dir, dir.join("clips"));
+        assert_eq!(loaded.buffer_seconds, 75);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn theme_only_settings_do_not_restart_buffers() {
+        let old = AppConfig::default();
+        let mut new = old.clone();
+        new.theme = Theme::Light;
+        new.notifications = false;
+        new.sound = false;
+        assert!(!needs_buffer_restart(&old, &new));
+    }
+
+    #[test]
+    fn quality_and_channel_changes_restart_buffers() {
+        let old = AppConfig::default();
+        let mut new = old.clone();
+        new.quality = Quality::P720;
+        assert!(needs_buffer_restart(&old, &new));
+
+        let mut new = old.clone();
+        new.channels.push("someone".to_string());
+        assert!(needs_buffer_restart(&old, &new));
     }
 
     #[test]

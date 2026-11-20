@@ -17,6 +17,8 @@ pub enum AppEvent {
     ClipSaved(ClipMeta),
     #[serde(rename = "error")]
     Error(String),
+    #[serde(rename = "open-settings")]
+    OpenSettings,
 }
 
 pub fn emit(app: &AppHandle, event: AppEvent) {

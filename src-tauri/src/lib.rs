@@ -10,6 +10,10 @@ pub mod commands;
 pub mod events;
 #[cfg(not(test))]
 pub mod hotkeys;
+#[cfg(not(test))]
+pub mod notifications;
+#[cfg(not(test))]
+pub mod tray;
 
 #[cfg(not(test))]
 use buffer::BufferManager;
@@ -50,6 +54,7 @@ pub fn run() {
             None,
         ))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_handle = app.handle().clone();
             let app_data_dir = app.path().app_data_dir()?;
@@ -99,11 +104,22 @@ pub fn run() {
             }
 
             hotkeys::register_all(&app_handle, &hotkey_configs)?;
+
+            if config.start_with_system {
+                use tauri_plugin_autostart::ManagerExt;
+                app_handle.autolaunch().enable().map_err(|error| {
+                    error::AppError::Other(format!("Could not enable autostart: {error}"))
+                })?;
+            }
+
+            tray::setup(&app_handle)?;
+            tray::setup_close_handler(&app_handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_config,
             commands::update_config,
+            commands::update_settings,
             commands::trigger_clip,
             commands::test_dependencies,
             commands::get_status,

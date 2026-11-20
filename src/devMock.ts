@@ -143,6 +143,7 @@ export function installDevMock() {
             streamlink_path: "streamlink",
           });
         case "update_config":
+        case "update_settings":
           config = structuredClone(args.config as AppConfig);
           return Promise.resolve();
         case "list_hotkeys":
