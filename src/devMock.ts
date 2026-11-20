@@ -1,0 +1,140 @@
+import type { AppConfig, AppEventPayload, ChannelStatus } from "./types";
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+  }
+}
+
+/**
+ * Development-only stand-in for Tauri IPC. It activates only in a plain
+ * browser (Vite dev server opened outside the app window) so the webview UI
+ * can be reviewed without a running backend. The real app injects
+ * `window.__TAURI_INTERNALS__`, which makes this module inert; production
+ * builds strip it via `import.meta.env.DEV`.
+ */
+const mockConfig: AppConfig = {
+  channels: ["pixelpulse", "daylight_drift", "offbeat_live", "static_fm"],
+  active_channel: "pixelpulse",
+  hotkeys: [
+    { id: "clip-1", binding: "F9", seconds: 30, enabled: true },
+    { id: "clip-2", binding: "F10", seconds: 60, enabled: true },
+    { id: "clip-3", binding: "Ctrl+Shift+C", seconds: 15, enabled: true },
+  ],
+  output_dir: "C:\\Users\\KaiMi\\Videos\\ClipHotkey",
+  quality: "source",
+  buffer_seconds: 120,
+  theme: "dark",
+  notifications: true,
+  sound: true,
+  start_with_system: false,
+  minimize_to_tray: true,
+  create_twitch_clip: false,
+  twitch_client_id: null,
+  streamlink_path: "streamlink",
+};
+
+const mockStatuses: Record<string, ChannelStatus> = {
+  pixelpulse: {
+    channel: "pixelpulse",
+    state: "buffering",
+    buffered_seconds: 87,
+    message: null,
+  },
+  daylight_drift: {
+    channel: "daylight_drift",
+    state: "reconnecting",
+    buffered_seconds: 12,
+    message: null,
+  },
+  offbeat_live: {
+    channel: "offbeat_live",
+    state: "offline",
+    buffered_seconds: 0,
+    message: null,
+  },
+  static_fm: {
+    channel: "static_fm",
+    state: "error",
+    buffered_seconds: 4,
+    message: "Streamlink exited with code 1.",
+  },
+};
+
+type Callback = (event: { event: string; payload: unknown }) => void;
+
+export function installDevMock() {
+  if (!import.meta.env.DEV || window.__TAURI_INTERNALS__) return;
+
+  const callbacks = new Map<string, Callback>();
+  const listeners = new Map<string, string>();
+  let callbackId = 0;
+  let config = mockConfig;
+
+  const internals = {
+    transformCallback: (callback: Callback) => {
+      const id = `mock-cb-${callbackId++}`;
+      callbacks.set(id, callback);
+      return id;
+    },
+    unregisterCallback: (id: string) => {
+      callbacks.delete(id);
+    },
+    convertFileSrc: (path: string) => path,
+    invoke: (command: string, args: Record<string, unknown> = {}) => {
+      switch (command) {
+        case "get_config":
+          return Promise.resolve(structuredClone(config));
+        case "get_status":
+          return Promise.resolve(structuredClone(mockStatuses));
+        case "test_dependencies":
+          return Promise.resolve({
+            ffmpeg: true,
+            streamlink: true,
+            ffmpeg_path: "ffmpeg",
+            streamlink_path: "streamlink",
+          });
+        case "update_config":
+          config = structuredClone(args.config as AppConfig);
+          return Promise.resolve();
+        case "plugin:event|listen": {
+          const id = args.handler as string;
+          listeners.set(args.event as string, id);
+          return Promise.resolve(id);
+        }
+        case "plugin:event|unlisten":
+          if (listeners.get(args.event as string) === args.id)
+            listeners.delete(args.event as string);
+          return Promise.resolve();
+        case "trigger_clip": {
+          const handlerId = listeners.get("cliphotkey://event");
+          const handler = handlerId ? callbacks.get(handlerId) : undefined;
+          const payload: AppEventPayload = {
+            type: "clip-saved",
+            payload: {
+              path: `${config.output_dir}\\mock_clip.mp4`,
+              thumbnail: null,
+              channel: String(args.channel ?? config.active_channel ?? "channel"),
+              seconds: Number(args.seconds ?? 30),
+              created_at: new Date().toISOString(),
+            },
+          };
+          handler?.({ event: "cliphotkey://event", payload });
+          return Promise.resolve(payload.payload);
+        }
+        default:
+          return Promise.reject(new Error(`Unknown mock command: ${command}`));
+      }
+    },
+  };
+
+  (window as unknown as { __TAURI_INTERNALS__: typeof internals }).__TAURI_INTERNALS__ =
+    internals;
+  (window as unknown as { __TAURI_EVENT_PLUGIN_INTERNALS__: unknown }).__TAURI_EVENT_PLUGIN_INTERNALS__ =
+    {
+      unregisterListener: (event: string, id: string) => {
+        if (listeners.get(event) === id) listeners.delete(event);
+        callbacks.delete(id);
+      },
+    };
+}
