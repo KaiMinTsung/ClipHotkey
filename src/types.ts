@@ -47,6 +47,11 @@ export interface ClipMeta {
   created_at: string;
 }
 
+export function clipName(clip: ClipMeta): string {
+  const file = clip.path.split(/[\\/]/).pop() ?? clip.path;
+  return file.replace(/\.[^.]+$/, "");
+}
+
 export interface DependencyStatus {
   ffmpeg: boolean;
   streamlink: boolean;

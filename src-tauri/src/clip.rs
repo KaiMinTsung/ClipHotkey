@@ -196,6 +196,131 @@ pub fn save_clip(
     Ok(meta)
 }
 
+fn clips_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("clips.json")
+}
+
+fn read_clips(app_data_dir: &Path) -> Result<Vec<ClipMeta>, AppError> {
+    let path = clips_path(app_data_dir);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let contents = fs::read_to_string(&path)?;
+    serde_json::from_str(&contents).map_err(|error| {
+        AppError::Other(format!("Could not read clip metadata: {error}"))
+    })
+}
+
+fn write_clips(app_data_dir: &Path, clips: &[ClipMeta]) -> Result<(), AppError> {
+    let contents = serde_json::to_string_pretty(clips)
+        .map_err(|error| AppError::Other(format!("Could not save clip metadata: {error}")))?;
+    fs::write(clips_path(app_data_dir), contents)?;
+    Ok(())
+}
+
+/// All clip file actions are restricted to paths recorded in clips.json. This
+/// keeps a crafted IPC call from renaming or deleting arbitrary files.
+fn safe_stem(raw: &str) -> Result<String, AppError> {
+    let stem: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let stem = stem.trim().trim_matches('.').trim();
+    if stem.is_empty() {
+        return Err(AppError::InvalidConfig(
+            "Clip name cannot be empty".to_string(),
+        ));
+    }
+    let stem: String = stem.chars().take(120).collect();
+    Ok(stem)
+}
+
+pub fn list_clips(app_data_dir: &Path) -> Result<Vec<ClipMeta>, AppError> {
+    read_clips(app_data_dir)
+}
+
+pub fn rename_clip(
+    app_data_dir: &Path,
+    path: &Path,
+    new_stem: &str,
+) -> Result<ClipMeta, AppError> {
+    let mut clips = read_clips(app_data_dir)?;
+    let index = clips
+        .iter()
+        .position(|clip| clip.path == path)
+        .ok_or_else(|| AppError::InvalidConfig("Clip is no longer in the library".to_string()))?;
+    let stem = safe_stem(new_stem)?;
+
+    let parent = path.parent().unwrap_or_else(|| Path::new(""));
+    let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("mp4");
+    let new_path = parent.join(format!("{stem}.{extension}"));
+    if new_path != path && new_path.exists() {
+        return Err(AppError::InvalidConfig(
+            "A clip with that name already exists".to_string(),
+        ));
+    }
+
+    if new_path != path {
+        fs::rename(path, &new_path)?;
+    }
+
+    let new_thumbnail = clips[index]
+        .thumbnail
+        .as_ref()
+        .and_then(|thumbnail| {
+            let extension = thumbnail
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or("jpg");
+            thumbnail.parent().map(|parent| {
+                let candidate = parent.join(format!("{stem}.{extension}"));
+                if candidate != *thumbnail && candidate.exists() {
+                    let _ = fs::remove_file(&candidate);
+                }
+                if fs::rename(thumbnail, &candidate).is_ok() {
+                    candidate
+                } else {
+                    thumbnail.clone()
+                }
+            })
+        });
+
+    let mut clip = clips.remove(index);
+    clip.path = new_path;
+    if new_thumbnail.is_some() {
+        clip.thumbnail = new_thumbnail;
+    }
+    clips.insert(0, clip.clone());
+    write_clips(app_data_dir, &clips)?;
+    Ok(clip)
+}
+
+pub fn delete_clip(app_data_dir: &Path, path: &Path) -> Result<(), AppError> {
+    let mut clips = read_clips(app_data_dir)?;
+    let index = clips
+        .iter()
+        .position(|clip| clip.path == path)
+        .ok_or_else(|| AppError::InvalidConfig("Clip is no longer in the library".to_string()))?;
+    let clip = clips.remove(index);
+
+    if path.exists() {
+        fs::remove_file(path)?;
+    }
+    if let Some(thumbnail) = &clip.thumbnail {
+        if thumbnail.exists() {
+            let _ = fs::remove_file(thumbnail);
+        }
+    }
+    write_clips(app_data_dir, &clips)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +338,107 @@ mod tests {
     fn clip_start_offset_keeps_the_newest_seconds() {
         assert_eq!(clip_start_offset(&[2.0, 2.0, 2.0, 2.0, 2.0, 2.0], 10), 2.0);
         assert_eq!(clip_start_offset(&[2.0, 2.0, 2.0], 10), 0.0);
+    }
+
+    fn test_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "cliphotkey_clip_test_{label}_{}_{}",
+            std::process::id(),
+            Local::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn seed_clip(dir: &Path) -> (PathBuf, PathBuf) {
+        let output_dir = dir.join("clips");
+        let thumb_dir = dir.join("thumbnails");
+        fs::create_dir_all(&output_dir).unwrap();
+        fs::create_dir_all(&thumb_dir).unwrap();
+
+        let path = output_dir.join("channel_2026-01-01_12-00-00.mp4");
+        let thumbnail = thumb_dir.join("channel_2026-01-01_12-00-00.jpg");
+        fs::write(&path, b"video").unwrap();
+        fs::write(&thumbnail, b"thumb").unwrap();
+
+        let meta = ClipMeta {
+            path: path.clone(),
+            thumbnail: Some(thumbnail.clone()),
+            channel: "channel".to_string(),
+            seconds: 30,
+            created_at: Local::now(),
+        };
+        fs::write(
+            dir.join("clips.json"),
+            serde_json::to_string_pretty(&vec![meta]).unwrap(),
+        )
+        .unwrap();
+        (path, thumbnail)
+    }
+
+    #[test]
+    fn rename_keeps_extension_and_updates_clips_json() {
+        let dir = test_dir("rename");
+        let (path, thumbnail) = seed_clip(&dir);
+
+        let renamed = rename_clip(&dir, &path, "favorite clip").unwrap();
+
+        assert_eq!(renamed.path.file_name().unwrap(), "favorite clip.mp4");
+        assert!(!path.exists());
+        assert!(renamed.path.exists());
+        assert_eq!(
+            renamed.thumbnail.unwrap().file_name().unwrap(),
+            "favorite clip.jpg"
+        );
+        assert!(!thumbnail.exists());
+
+        let stored: Vec<ClipMeta> =
+            serde_json::from_str(&fs::read_to_string(dir.join("clips.json")).unwrap()).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].path, renamed.path);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn delete_removes_clip_thumbnail_and_metadata() {
+        let dir = test_dir("delete");
+        let (path, thumbnail) = seed_clip(&dir);
+
+        delete_clip(&dir, &path).unwrap();
+
+        assert!(!path.exists());
+        assert!(!thumbnail.exists());
+        let stored: Vec<ClipMeta> =
+            serde_json::from_str(&fs::read_to_string(dir.join("clips.json")).unwrap()).unwrap();
+        assert!(stored.is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn rename_rejects_path_traversal_and_empty_names() {
+        let dir = test_dir("sanitize");
+        let (path, _) = seed_clip(&dir);
+
+        let renamed = rename_clip(&dir, &path, "..\\..\\escape").unwrap();
+        assert_eq!(renamed.path.parent().unwrap(), path.parent().unwrap());
+        assert!(!renamed.path.file_name().unwrap().to_string_lossy().contains("..\\"));
+
+        assert!(rename_clip(&dir, &renamed.path, "   ").is_err());
+        assert!(rename_clip(&dir, &renamed.path, ".").is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn unknown_clip_paths_cannot_be_renamed_or_deleted() {
+        let dir = test_dir("unknown");
+        let (path, _) = seed_clip(&dir);
+        let stranger = dir.join("clips").join("stranger.mp4");
+        fs::write(&stranger, b"video").unwrap();
+
+        assert!(rename_clip(&dir, &stranger, "hijack").is_err());
+        assert!(delete_clip(&dir, &stranger).is_err());
+        assert!(stranger.exists());
+        assert!(path.exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

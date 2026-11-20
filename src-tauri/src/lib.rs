@@ -115,6 +115,11 @@ pub fn run() {
             commands::set_hotkey_enabled,
             commands::add_hotkey,
             commands::remove_hotkey,
+            commands::list_clips,
+            commands::rename_clip,
+            commands::delete_clip,
+            commands::open_clips_folder,
+            commands::play_clip,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ClipHotkey");

@@ -2,6 +2,7 @@ import type {
   AppConfig,
   AppEventPayload,
   ChannelStatus,
+  ClipMeta,
   HotkeyConfig,
 } from "./types";
 
@@ -65,6 +66,23 @@ const mockStatuses: Record<string, ChannelStatus> = {
     message: "Streamlink exited with code 1.",
   },
 };
+
+const mockClips: ClipMeta[] = [
+  {
+    path: "C:\\Users\\KaiMi\\Videos\\ClipHotkey\\pixelpulse_2026-11-20_21-04-12.mp4",
+    thumbnail: null,
+    channel: "pixelpulse",
+    seconds: 30,
+    created_at: "2026-11-20T21:04:12",
+  },
+  {
+    path: "C:\\Users\\KaiMi\\Videos\\ClipHotkey\\daylight_drift_2026-11-20_20-37-55.mp4",
+    thumbnail: null,
+    channel: "daylight_drift",
+    seconds: 60,
+    created_at: "2026-11-20T20:37:55",
+  },
+];
 
 type Callback = (event: { event: string; payload: unknown }) => void;
 
@@ -164,6 +182,26 @@ export function installDevMock() {
             (item) => item.id !== args.id,
           );
           return Promise.resolve();
+        case "list_clips":
+          return Promise.resolve(structuredClone(mockClips));
+        case "rename_clip": {
+          const clip = mockClips.find((item) => item.path === args.path);
+          if (!clip) return Promise.reject(new Error("Clip not found"));
+          const extension = clip.path.split(".").pop();
+          const folder = clip.path.split(/[\\/]/).slice(0, -1).join("\\");
+          clip.path = `${folder}\\${String(args.newStem)}.${extension}`;
+          return Promise.resolve(structuredClone(clip));
+        }
+        case "delete_clip": {
+          const index = mockClips.findIndex((item) => item.path === args.path);
+          if (index < 0) return Promise.reject(new Error("Clip not found"));
+          mockClips.splice(index, 1);
+          return Promise.resolve();
+        }
+        case "open_clips_folder":
+          return Promise.resolve();
+        case "play_clip":
+          return Promise.resolve();
         case "plugin:event|listen": {
           const id = args.handler as string;
           listeners.set(args.event as string, id);
@@ -186,6 +224,7 @@ export function installDevMock() {
               created_at: new Date().toISOString(),
             },
           };
+          mockClips.unshift(payload.payload as ClipMeta);
           handler?.({ event: "cliphotkey://event", payload });
           return Promise.resolve(payload.payload);
         }

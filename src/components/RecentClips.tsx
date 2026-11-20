@@ -1,0 +1,204 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { useState } from "react";
+import { clipName, type ClipMeta } from "../types";
+import {
+  CheckIcon,
+  CloseIcon,
+  FilmIcon,
+  FolderIcon,
+  PencilIcon,
+  PlayIcon,
+  TrashIcon,
+} from "./Icons";
+
+interface RecentClipsProps {
+  clips: ClipMeta[];
+  onPlay: (path: string) => void;
+  onOpenFolder: () => void;
+  onRename: (path: string, name: string) => void;
+  onDelete: (path: string) => void;
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function ClipCard({
+  clip,
+  onPlay,
+  onRename,
+  onDelete,
+}: Omit<RecentClipsProps, "clips" | "onOpenFolder"> & { clip: ClipMeta }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(clipName(clip));
+  const [confirming, setConfirming] = useState(false);
+
+  const save = () => {
+    const trimmed = name.trim();
+    if (trimmed && trimmed !== clipName(clip)) onRename(clip.path, trimmed);
+    setEditing(false);
+  };
+
+  return (
+    <article className="clip-card">
+      <div className="clip-thumb">
+        {clip.thumbnail ? (
+          <img src={convertFileSrc(clip.thumbnail)} alt="" loading="lazy" />
+        ) : (
+          <span className="clip-thumb-empty" aria-hidden="true">
+            <FilmIcon size={24} />
+          </span>
+        )}
+        <span className="clip-duration">{clip.seconds}s</span>
+      </div>
+      <div className="clip-body">
+        {editing ? (
+          <div className="clip-rename">
+            <input
+              autoFocus
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") save();
+                if (event.key === "Escape") setEditing(false);
+              }}
+              aria-label="New clip name"
+            />
+            <button
+              type="button"
+              className="icon-button success"
+              onClick={save}
+              aria-label="Save clip name"
+              title="Save"
+            >
+              <CheckIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setEditing(false)}
+              aria-label="Cancel rename"
+              title="Cancel"
+            >
+              <CloseIcon size={14} />
+            </button>
+          </div>
+        ) : (
+          <>
+            <span className="clip-channel">{clip.channel}</span>
+            <strong className="clip-name" title={clip.path}>
+              {clipName(clip)}
+            </strong>
+            <span className="clip-time">{formatTime(clip.created_at)}</span>
+          </>
+        )}
+
+        {confirming ? (
+          <div className="clip-confirm">
+            <span>Delete this clip?</span>
+            <button
+              type="button"
+              className="danger-button"
+              onClick={() => onDelete(clip.path)}
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div className="clip-actions">
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => onPlay(clip.path)}
+              aria-label={`Play ${clipName(clip)}`}
+              title="Play"
+            >
+              <PlayIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => {
+                setName(clipName(clip));
+                setEditing(true);
+              }}
+              aria-label={`Rename ${clipName(clip)}`}
+              title="Rename"
+            >
+              <PencilIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-button danger"
+              onClick={() => setConfirming(true)}
+              aria-label={`Delete ${clipName(clip)}`}
+              title="Delete"
+            >
+              <TrashIcon size={14} />
+            </button>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export default function RecentClips({
+  clips,
+  onPlay,
+  onOpenFolder,
+  onRename,
+  onDelete,
+}: RecentClipsProps) {
+  return (
+    <section className="settings-panel" aria-labelledby="clips-heading">
+      <div className="panel-head">
+        <div>
+          <h2 id="clips-heading">Recent clips</h2>
+          <p className="panel-subtitle">Saved MP4s from your rolling buffer.</p>
+        </div>
+        <button type="button" className="ghost-button" onClick={onOpenFolder}>
+          <FolderIcon size={14} />
+          Open folder
+        </button>
+      </div>
+
+      {clips.length === 0 ? (
+        <div className="empty-clips">
+          <FilmIcon size={26} />
+          <strong>No clips yet</strong>
+          <span>
+            Go live on an active channel, then press a hotkey or click “Clip
+            now”.
+          </span>
+        </div>
+      ) : (
+        <div className="clip-grid">
+          {clips.map((clip) => (
+            <ClipCard
+              key={clip.path}
+              clip={clip}
+              onPlay={onPlay}
+              onRename={onRename}
+              onDelete={onDelete}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

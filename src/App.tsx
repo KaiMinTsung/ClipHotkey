@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import ChannelList from "./components/ChannelList";
 import { FilmIcon, MoonIcon, SunIcon } from "./components/Icons";
 import HotkeyEditor from "./components/HotkeyEditor";
+import RecentClips from "./components/RecentClips";
 import ToastStack from "./components/Toast";
 import { useAppState } from "./hooks/useAppState";
 import type { DependencyStatus } from "./types";
@@ -12,6 +13,7 @@ export default function App() {
     config,
     statuses,
     conflicts,
+    clips,
     toasts,
     loading,
     loadError,
@@ -25,6 +27,10 @@ export default function App() {
     setHotkeyEnabled,
     addHotkey,
     removeHotkey,
+    renameClip,
+    deleteClip,
+    openClipsFolder,
+    playClip,
     dismissToast,
   } = useAppState();
 
@@ -115,6 +121,13 @@ export default function App() {
               onEnabled={setHotkeyEnabled}
               onAdd={addHotkey}
               onRemove={removeHotkey}
+            />
+            <RecentClips
+              clips={clips}
+              onPlay={playClip}
+              onOpenFolder={openClipsFolder}
+              onRename={renameClip}
+              onDelete={deleteClip}
             />
           </div>
         ) : null}

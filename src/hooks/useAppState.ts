@@ -4,6 +4,7 @@ import type {
   AppConfig,
   AppEventPayload,
   ChannelStatus,
+  ClipMeta,
   HotkeyConfig,
 } from "../types";
 import { useEvents } from "./useEvents";
@@ -21,6 +22,7 @@ export interface AppStateApi {
   config: AppConfig | null;
   statuses: Record<string, ChannelStatus>;
   conflicts: string[];
+  clips: ClipMeta[];
   toasts: Toast[];
   loading: boolean;
   loadError: string | null;
@@ -34,6 +36,10 @@ export interface AppStateApi {
   setHotkeyEnabled: (id: string, enabled: boolean) => void;
   addHotkey: () => void;
   removeHotkey: (id: string) => void;
+  renameClip: (path: string, name: string) => void;
+  deleteClip: (path: string) => void;
+  openClipsFolder: () => void;
+  playClip: (path: string) => void;
   dismissToast: (id: number) => void;
 }
 
@@ -48,6 +54,7 @@ export function useAppState(): AppStateApi {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [statuses, setStatuses] = useState<Record<string, ChannelStatus>>({});
   const [conflicts, setConflicts] = useState<string[]>([]);
+  const [clips, setClips] = useState<ClipMeta[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,12 +83,14 @@ export function useAppState(): AppStateApi {
     Promise.all([
       invoke<AppConfig>("get_config"),
       invoke<Record<string, ChannelStatus>>("get_status"),
+      invoke<ClipMeta[]>("list_clips"),
     ])
-      .then(([loadedConfig, loadedStatuses]) => {
+      .then(([loadedConfig, loadedStatuses, loadedClips]) => {
         if (cancelled) return;
         configRef.current = loadedConfig;
         setConfig(loadedConfig);
         setStatuses(loadedStatuses);
+        setClips(loadedClips);
       })
       .catch((error: unknown) => {
         if (!cancelled) setLoadError(String(error));
@@ -121,6 +130,7 @@ export function useAppState(): AppStateApi {
           }));
           break;
         case "clip-saved":
+          setClips((current) => [event.payload, ...current]);
           pushToast(
             "success",
             "Clip saved",
@@ -315,10 +325,52 @@ export function useAppState(): AppStateApi {
     [mutateHotkeys],
   );
 
+  const renameClip = useCallback(
+    (path: string, name: string) => {
+      invoke<ClipMeta>("rename_clip", { path, newStem: name })
+        .then((updated) =>
+          setClips((current) =>
+            current.map((clip) => (clip.path === path ? updated : clip)),
+          ),
+        )
+        .catch((error: unknown) =>
+          pushToast("error", "Could not rename clip", String(error)),
+        );
+    },
+    [pushToast],
+  );
+
+  const deleteClip = useCallback(
+    (path: string) => {
+      invoke("delete_clip", { path })
+        .then(() => setClips((current) => current.filter((clip) => clip.path !== path)))
+        .catch((error: unknown) =>
+          pushToast("error", "Could not delete clip", String(error)),
+        );
+    },
+    [pushToast],
+  );
+
+  const openClipsFolder = useCallback(() => {
+    invoke("open_clips_folder").catch((error: unknown) =>
+      pushToast("error", "Could not open clips folder", String(error)),
+    );
+  }, [pushToast]);
+
+  const playClip = useCallback(
+    (path: string) => {
+      invoke("play_clip", { path }).catch((error: unknown) =>
+        pushToast("error", "Could not play clip", String(error)),
+      );
+    },
+    [pushToast],
+  );
+
   return {
     config,
     statuses,
     conflicts,
+    clips,
     toasts,
     loading,
     loadError,
@@ -332,6 +384,10 @@ export function useAppState(): AppStateApi {
     setHotkeyEnabled,
     addHotkey,
     removeHotkey,
+    renameClip,
+    deleteClip,
+    openClipsFolder,
+    playClip,
     dismissToast,
   };
 }

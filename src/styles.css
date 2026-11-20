@@ -872,6 +872,165 @@ button {
   font-size: 12px;
 }
 
+/* Recent clips gallery */
+
+.empty-clips {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 20px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+.empty-clips svg {
+  color: var(--text-3);
+  opacity: 0.6;
+}
+
+.empty-clips strong {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.empty-clips span {
+  font-size: 12px;
+  max-width: 320px;
+}
+
+.clip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  padding: 18px 20px 20px;
+}
+
+.clip-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  overflow: hidden;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.clip-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.clip-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--panel-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.clip-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.clip-thumb-empty {
+  color: var(--text-3);
+  opacity: 0.5;
+}
+
+.clip-duration {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 72%);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.clip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+
+.clip-channel {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.clip-name {
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip-time {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.clip-actions,
+.clip-rename,
+.clip-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.clip-rename input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.clip-confirm {
+  flex-wrap: wrap;
+  color: var(--warn);
+  font-size: 11px;
+}
+
+.clip-confirm .danger-button,
+.clip-confirm .ghost-button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.icon-button.success {
+  color: var(--ok);
+}
+
+.danger-button {
+  padding: 6px 10px;
+  border: 1px solid var(--danger, #e5484d);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger, #e5484d) 16%, transparent);
+  color: var(--danger, #e5484d);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.danger-button:hover {
+  background: color-mix(in srgb, var(--danger, #e5484d) 26%, transparent);
+}
+
 @keyframes tally-pulse {
   0%,
   100% {

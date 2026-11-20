@@ -6,10 +6,13 @@ use crate::error::AppError;
 use crate::events::{emit, AppEvent};
 use crate::{hotkeys, AppState};
 use std::collections::HashMap;
+use std::fs;
 use tauri::{AppHandle, Manager, State};
 
 use crate::events::ChannelStatus;
-use crate::clip::ClipMeta;
+use crate::clip::{self, ClipMeta};
+use std::path::PathBuf;
+use tauri_plugin_shell::ShellExt;
 
 pub fn perform_clip(
     app: &AppHandle,
@@ -256,4 +259,53 @@ pub fn pause_buffering(paused: bool, state: State<'_, AppState>) -> Result<(), A
     })?;
     buffers.pause_all(paused);
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_clips(state: State<'_, AppState>) -> Result<Vec<ClipMeta>, AppError> {
+    clip::list_clips(&state.app_data_dir)
+}
+
+#[tauri::command]
+pub fn rename_clip(
+    path: PathBuf,
+    new_stem: String,
+    state: State<'_, AppState>,
+) -> Result<ClipMeta, AppError> {
+    clip::rename_clip(&state.app_data_dir, &path, &new_stem)
+}
+
+#[tauri::command]
+pub fn delete_clip(path: PathBuf, state: State<'_, AppState>) -> Result<(), AppError> {
+    clip::delete_clip(&state.app_data_dir, &path)
+}
+
+#[tauri::command]
+pub fn open_clips_folder(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let folder = current_config(&state)?.output_dir;
+    fs::create_dir_all(&folder)?;
+    #[allow(deprecated)]
+    app.shell()
+        .open(folder.to_string_lossy().to_string(), None)
+        .map_err(|error| AppError::Other(format!("Could not open clips folder: {error}")))
+}
+
+#[tauri::command]
+pub fn play_clip(path: PathBuf, state: State<'_, AppState>, app: AppHandle) -> Result<(), AppError> {
+    // Only clips in the library may be handed to the OS shell.
+    let known = clip::list_clips(&state.app_data_dir)?
+        .into_iter()
+        .any(|clip| clip.path == path);
+    if !known {
+        return Err(AppError::InvalidConfig(
+            "Clip is no longer in the library".to_string(),
+        ));
+    }
+    #[allow(deprecated)]
+    app.shell()
+        .open(path.to_string_lossy().to_string(), None)
+        .map_err(|error| AppError::Other(format!("Could not play clip: {error}")))
 }
