@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import ChannelList from "./components/ChannelList";
 import { FilmIcon, MoonIcon, SunIcon } from "./components/Icons";
+import HotkeyEditor from "./components/HotkeyEditor";
 import ToastStack from "./components/Toast";
 import { useAppState } from "./hooks/useAppState";
 import type { DependencyStatus } from "./types";
@@ -10,6 +11,7 @@ export default function App() {
   const {
     config,
     statuses,
+    conflicts,
     toasts,
     loading,
     loadError,
@@ -18,6 +20,11 @@ export default function App() {
     setActiveChannel,
     toggleTheme,
     clipNow,
+    setHotkeyBinding,
+    setHotkeySeconds,
+    setHotkeyEnabled,
+    addHotkey,
+    removeHotkey,
     dismissToast,
   } = useAppState();
 
@@ -89,16 +96,27 @@ export default function App() {
             <span>{loadError}</span>
           </div>
         ) : config ? (
-          <ChannelList
-            channels={config.channels}
-            statuses={statuses}
-            activeChannel={config.active_channel}
-            bufferSeconds={config.buffer_seconds}
-            hotkeys={config.hotkeys}
-            onAdd={addChannel}
-            onRemove={removeChannel}
-            onSelect={setActiveChannel}
-          />
+          <div className="panel-stack">
+            <ChannelList
+              channels={config.channels}
+              statuses={statuses}
+              activeChannel={config.active_channel}
+              bufferSeconds={config.buffer_seconds}
+              hotkeys={config.hotkeys}
+              onAdd={addChannel}
+              onRemove={removeChannel}
+              onSelect={setActiveChannel}
+            />
+            <HotkeyEditor
+              hotkeys={config.hotkeys}
+              conflicts={conflicts}
+              onBinding={setHotkeyBinding}
+              onSeconds={setHotkeySeconds}
+              onEnabled={setHotkeyEnabled}
+              onAdd={addHotkey}
+              onRemove={removeHotkey}
+            />
+          </div>
         ) : null}
       </main>
 

@@ -1,6 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppConfig, AppEventPayload, ChannelStatus } from "../types";
+import type {
+  AppConfig,
+  AppEventPayload,
+  ChannelStatus,
+  HotkeyConfig,
+} from "../types";
 import { useEvents } from "./useEvents";
 
 export type ToastKind = "success" | "error" | "info";
@@ -15,6 +20,7 @@ export interface Toast {
 export interface AppStateApi {
   config: AppConfig | null;
   statuses: Record<string, ChannelStatus>;
+  conflicts: string[];
   toasts: Toast[];
   loading: boolean;
   loadError: string | null;
@@ -23,6 +29,11 @@ export interface AppStateApi {
   setActiveChannel: (channel: string) => void;
   toggleTheme: () => void;
   clipNow: () => void;
+  setHotkeyBinding: (id: string, binding: string) => void;
+  setHotkeySeconds: (id: string, seconds: number) => void;
+  setHotkeyEnabled: (id: string, enabled: boolean) => void;
+  addHotkey: () => void;
+  removeHotkey: (id: string) => void;
   dismissToast: (id: number) => void;
 }
 
@@ -36,11 +47,13 @@ function normalizeChannel(raw: string): string {
 export function useAppState(): AppStateApi {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [statuses, setStatuses] = useState<Record<string, ChannelStatus>>({});
+  const [conflicts, setConflicts] = useState<string[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const configRef = useRef<AppConfig | null>(null);
+  const hotkeyRequestId = useRef(0);
   const nextToastId = useRef(1);
 
   const pushToast = useCallback(
@@ -81,6 +94,21 @@ export function useAppState(): AppStateApi {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!config) return;
+    let cancelled = false;
+    invoke<[string, string][]>("check_hotkey_conflicts")
+      .then((pairs) => {
+        if (!cancelled) setConflicts([...new Set(pairs.flat())]);
+      })
+      .catch(() => {
+        if (!cancelled) setConflicts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config?.hotkeys]);
 
   const handleEvent = useCallback(
     (event: AppEventPayload) => {
@@ -202,9 +230,95 @@ export function useAppState(): AppStateApi {
     );
   }, [pushToast]);
 
+  const mutateHotkeys = useCallback(
+    async (
+      mutate: (hotkeys: HotkeyConfig[]) => HotkeyConfig[],
+      command: string,
+      args: Record<string, unknown> = {},
+    ) => {
+      const current = configRef.current;
+      if (!current) return;
+      const requestId = ++hotkeyRequestId.current;
+      const next = { ...current, hotkeys: mutate(current.hotkeys) };
+      configRef.current = next;
+      setConfig(next);
+      try {
+        await invoke(command, args);
+        const fresh = await invoke<AppConfig>("get_config");
+        if (requestId !== hotkeyRequestId.current) return;
+        configRef.current = fresh;
+        setConfig(fresh);
+      } catch (error: unknown) {
+        if (requestId !== hotkeyRequestId.current) return;
+        configRef.current = current;
+        setConfig(current);
+        pushToast("error", "Could not update hotkeys", String(error));
+      }
+    },
+    [pushToast],
+  );
+
+  const setHotkeyBinding = useCallback(
+    (id: string, binding: string) => {
+      void mutateHotkeys(
+        (hotkeys) =>
+          hotkeys.map((hotkey) =>
+            hotkey.id === id ? { ...hotkey, binding } : hotkey,
+          ),
+        "set_hotkey_binding",
+        { id, binding },
+      );
+    },
+    [mutateHotkeys],
+  );
+
+  const setHotkeySeconds = useCallback(
+    (id: string, seconds: number) => {
+      void mutateHotkeys(
+        (hotkeys) =>
+          hotkeys.map((hotkey) =>
+            hotkey.id === id ? { ...hotkey, seconds } : hotkey,
+          ),
+        "set_hotkey_seconds",
+        { id, seconds },
+      );
+    },
+    [mutateHotkeys],
+  );
+
+  const setHotkeyEnabled = useCallback(
+    (id: string, enabled: boolean) => {
+      void mutateHotkeys(
+        (hotkeys) =>
+          hotkeys.map((hotkey) =>
+            hotkey.id === id ? { ...hotkey, enabled } : hotkey,
+          ),
+        "set_hotkey_enabled",
+        { id, enabled },
+      );
+    },
+    [mutateHotkeys],
+  );
+
+  const addHotkey = useCallback(() => {
+    void mutateHotkeys((hotkeys) => hotkeys, "add_hotkey");
+  }, [mutateHotkeys]);
+
+  const removeHotkey = useCallback(
+    (id: string) => {
+      void mutateHotkeys(
+        (hotkeys) => hotkeys.filter((hotkey) => hotkey.id !== id),
+        "remove_hotkey",
+        { id },
+      );
+    },
+    [mutateHotkeys],
+  );
+
   return {
     config,
     statuses,
+    conflicts,
     toasts,
     loading,
     loadError,
@@ -213,6 +327,11 @@ export function useAppState(): AppStateApi {
     setActiveChannel,
     toggleTheme,
     clipNow,
+    setHotkeyBinding,
+    setHotkeySeconds,
+    setHotkeyEnabled,
+    addHotkey,
+    removeHotkey,
     dismissToast,
   };
 }

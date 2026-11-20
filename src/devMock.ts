@@ -1,4 +1,9 @@
-import type { AppConfig, AppEventPayload, ChannelStatus } from "./types";
+import type {
+  AppConfig,
+  AppEventPayload,
+  ChannelStatus,
+  HotkeyConfig,
+} from "./types";
 
 declare global {
   interface Window {
@@ -63,6 +68,31 @@ const mockStatuses: Record<string, ChannelStatus> = {
 
 type Callback = (event: { event: string; payload: unknown }) => void;
 
+function normalizeBinding(binding: string): string {
+  return binding
+    .split("+")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean)
+    .sort()
+    .join("+");
+}
+
+function conflictPairs(hotkeys: HotkeyConfig[]): [string, string][] {
+  const enabled = hotkeys.filter((hotkey) => hotkey.enabled);
+  const pairs: [string, string][] = [];
+  for (let i = 0; i < enabled.length; i++) {
+    for (let j = i + 1; j < enabled.length; j++) {
+      if (
+        normalizeBinding(enabled[i]!.binding) ===
+        normalizeBinding(enabled[j]!.binding)
+      ) {
+        pairs.push([enabled[i]!.id, enabled[j]!.id]);
+      }
+    }
+  }
+  return pairs;
+}
+
 export function installDevMock() {
   if (!import.meta.env.DEV || window.__TAURI_INTERNALS__) return;
 
@@ -96,6 +126,43 @@ export function installDevMock() {
           });
         case "update_config":
           config = structuredClone(args.config as AppConfig);
+          return Promise.resolve();
+        case "list_hotkeys":
+          return Promise.resolve(structuredClone(config.hotkeys));
+        case "check_hotkey_conflicts":
+          return Promise.resolve(conflictPairs(config.hotkeys));
+        case "set_hotkey_binding": {
+          const hotkey = config.hotkeys.find((item) => item.id === args.id);
+          if (!hotkey) return Promise.reject(new Error("Unknown hotkey"));
+          hotkey.binding = String(args.binding);
+          return Promise.resolve();
+        }
+        case "set_hotkey_seconds": {
+          const hotkey = config.hotkeys.find((item) => item.id === args.id);
+          if (!hotkey) return Promise.reject(new Error("Unknown hotkey"));
+          hotkey.seconds = Number(args.seconds);
+          return Promise.resolve();
+        }
+        case "set_hotkey_enabled": {
+          const hotkey = config.hotkeys.find((item) => item.id === args.id);
+          if (!hotkey) return Promise.reject(new Error("Unknown hotkey"));
+          hotkey.enabled = Boolean(args.enabled);
+          return Promise.resolve();
+        }
+        case "add_hotkey": {
+          const hotkey: HotkeyConfig = {
+            id: `clip-${config.hotkeys.length + 1}`,
+            binding: "F11",
+            seconds: 30,
+            enabled: true,
+          };
+          config.hotkeys.push(hotkey);
+          return Promise.resolve(structuredClone(hotkey));
+        }
+        case "remove_hotkey":
+          config.hotkeys = config.hotkeys.filter(
+            (item) => item.id !== args.id,
+          );
           return Promise.resolve();
         case "plugin:event|listen": {
           const id = args.handler as string;

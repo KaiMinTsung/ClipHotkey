@@ -62,6 +62,32 @@ impl HotkeyConfig {
     }
 }
 
+/// Canonical comparison form for a Tauri shortcut string. Case and modifier
+/// order do not change what key combination the user has to press.
+pub fn normalize_binding(binding: &str) -> String {
+    let mut parts: Vec<String> = binding
+        .split('+')
+        .map(|part| part.trim().to_lowercase())
+        .filter(|part| !part.is_empty())
+        .collect();
+    parts.sort();
+    parts.join("+")
+}
+
+/// Pairs of enabled hotkey ids that would fire on the same key combination.
+pub fn find_conflicts(hotkeys: &[HotkeyConfig]) -> Vec<(String, String)> {
+    let enabled: Vec<&HotkeyConfig> = hotkeys.iter().filter(|hotkey| hotkey.enabled).collect();
+    let mut conflicts = Vec::new();
+    for (index, first) in enabled.iter().enumerate() {
+        for second in enabled.iter().skip(index + 1) {
+            if normalize_binding(&first.binding) == normalize_binding(&second.binding) {
+                conflicts.push((first.id.clone(), second.id.clone()));
+            }
+        }
+    }
+    conflicts
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     pub channels: Vec<String>,
@@ -252,5 +278,48 @@ mod tests {
         config.validate().unwrap();
 
         assert_eq!(config.buffer_seconds, 75);
+    }
+
+    #[test]
+    fn identical_bindings_are_reported() {
+        let hotkeys = vec![
+            HotkeyConfig::new("a", "F9", 30),
+            HotkeyConfig::new("b", "F10", 60),
+            HotkeyConfig::new("c", "F9", 15),
+        ];
+
+        assert_eq!(find_conflicts(&hotkeys), vec![("a".into(), "c".into())]);
+    }
+
+    #[test]
+    fn disabled_hotkeys_do_not_conflict() {
+        let mut hotkeys = vec![
+            HotkeyConfig::new("a", "F9", 30),
+            HotkeyConfig::new("b", "F9", 15),
+        ];
+        hotkeys[1].enabled = false;
+
+        assert!(find_conflicts(&hotkeys).is_empty());
+    }
+
+    #[test]
+    fn different_modifiers_do_not_conflict() {
+        let hotkeys = vec![
+            HotkeyConfig::new("a", "Ctrl+Shift+C", 30),
+            HotkeyConfig::new("b", "Ctrl+C", 15),
+            HotkeyConfig::new("c", "F9", 60),
+        ];
+
+        assert!(find_conflicts(&hotkeys).is_empty());
+    }
+
+    #[test]
+    fn binding_comparison_ignores_case_and_modifier_order() {
+        let hotkeys = vec![
+            HotkeyConfig::new("a", "Ctrl+Shift+C", 30),
+            HotkeyConfig::new("b", "shift+ctrl+c", 15),
+        ];
+
+        assert_eq!(find_conflicts(&hotkeys), vec![("a".into(), "b".into())]);
     }
 }

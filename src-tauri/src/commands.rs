@@ -1,4 +1,7 @@
-use crate::config::{check_dependencies, AppConfig, DependencyStatus};
+use crate::config::{
+    check_dependencies, find_conflicts, normalize_binding, AppConfig, DependencyStatus,
+    HotkeyConfig,
+};
 use crate::error::AppError;
 use crate::events::{emit, AppEvent};
 use crate::{hotkeys, AppState};
@@ -44,13 +47,12 @@ pub fn get_config(state: State<'_, AppState>) -> Result<AppConfig, AppError> {
     Ok(config.clone())
 }
 
-#[tauri::command]
-pub fn update_config(
-    config: AppConfig,
-    state: State<'_, AppState>,
-    app: AppHandle,
+/// Persist a config, apply it to buffers and re-register global shortcuts.
+fn persist_and_apply(
+    app: &AppHandle,
+    mut config: AppConfig,
+    state: &State<'_, AppState>,
 ) -> Result<(), AppError> {
-    let mut config = config;
     config.validate()?;
     config.save(&state.config_path)?;
 
@@ -71,8 +73,152 @@ pub fn update_config(
         buffers.sync_channels(&config);
     }
 
-    hotkeys::register_all(&app, &config.hotkeys)?;
+    if let Err(error) = hotkeys::register_all(app, &config.hotkeys) {
+        emit(
+            app,
+            AppEvent::Error(format!("Could not register hotkeys: {error}")),
+        );
+        return Err(error);
+    }
     Ok(())
+}
+
+#[tauri::command]
+pub fn update_config(
+    config: AppConfig,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    persist_and_apply(&app, config, &state)
+}
+
+fn current_config(state: &State<'_, AppState>) -> Result<AppConfig, AppError> {
+    Ok(state
+        .config
+        .lock()
+        .map_err(|error| AppError::Other(format!("Settings are unavailable: {error}")))?
+        .clone())
+}
+
+#[tauri::command]
+pub fn list_hotkeys(state: State<'_, AppState>) -> Result<Vec<HotkeyConfig>, AppError> {
+    Ok(current_config(&state)?.hotkeys)
+}
+
+#[tauri::command]
+pub fn check_hotkey_conflicts(
+    state: State<'_, AppState>,
+) -> Result<Vec<(String, String)>, AppError> {
+    Ok(find_conflicts(&current_config(&state)?.hotkeys))
+}
+
+#[tauri::command]
+pub fn set_hotkey_binding(
+    id: String,
+    binding: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let mut config = current_config(&state)?;
+    let hotkey = config
+        .hotkeys
+        .iter_mut()
+        .find(|hotkey| hotkey.id == id)
+        .ok_or_else(|| AppError::InvalidConfig(format!("Unknown hotkey '{id}'")))?;
+    let normalized = normalize_binding(&binding);
+    if normalized.is_empty() {
+        return Err(AppError::InvalidConfig(
+            "A hotkey binding cannot be empty".to_string(),
+        ));
+    }
+    hotkey.binding = binding.trim().to_string();
+    persist_and_apply(&app, config, &state)
+}
+
+#[tauri::command]
+pub fn set_hotkey_seconds(
+    id: String,
+    seconds: u32,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let mut config = current_config(&state)?;
+    let hotkey = config
+        .hotkeys
+        .iter_mut()
+        .find(|hotkey| hotkey.id == id)
+        .ok_or_else(|| AppError::InvalidConfig(format!("Unknown hotkey '{id}'")))?;
+    hotkey.seconds = seconds;
+    persist_and_apply(&app, config, &state)
+}
+
+#[tauri::command]
+pub fn set_hotkey_enabled(
+    id: String,
+    enabled: bool,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let mut config = current_config(&state)?;
+    let hotkey = config
+        .hotkeys
+        .iter_mut()
+        .find(|hotkey| hotkey.id == id)
+        .ok_or_else(|| AppError::InvalidConfig(format!("Unknown hotkey '{id}'")))?;
+    hotkey.enabled = enabled;
+    persist_and_apply(&app, config, &state)
+}
+
+#[tauri::command]
+pub fn add_hotkey(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<HotkeyConfig, AppError> {
+    let mut config = current_config(&state)?;
+    let used: Vec<String> = config
+        .hotkeys
+        .iter()
+        .map(|hotkey| normalize_binding(&hotkey.binding))
+        .collect();
+    let binding = ["F11", "F12", "F8", "F7", "F6", "F5", "Ctrl+Alt+K", "Ctrl+Alt+J"]
+        .iter()
+        .map(|candidate| *candidate)
+        .find(|candidate| !used.contains(&normalize_binding(candidate)))
+        .ok_or_else(|| AppError::Other("No unused hotkey binding is available".to_string()))?;
+
+    let mut index = 1;
+    while config
+        .hotkeys
+        .iter()
+        .any(|hotkey| hotkey.id == format!("clip-{index}"))
+    {
+        index += 1;
+    }
+    let id = format!("clip-{index}");
+    let hotkey = HotkeyConfig::new(&id, binding, 30);
+    config.hotkeys.push(hotkey.clone());
+    persist_and_apply(&app, config, &state)?;
+    Ok(hotkey)
+}
+
+#[tauri::command]
+pub fn remove_hotkey(
+    id: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let mut config = current_config(&state)?;
+    if config.hotkeys.len() <= 1 {
+        return Err(AppError::InvalidConfig(
+            "At least one hotkey is required".to_string(),
+        ));
+    }
+    let before = config.hotkeys.len();
+    config.hotkeys.retain(|hotkey| hotkey.id != id);
+    if config.hotkeys.len() == before {
+        return Err(AppError::InvalidConfig(format!("Unknown hotkey '{id}'")));
+    }
+    persist_and_apply(&app, config, &state)
 }
 
 #[tauri::command]

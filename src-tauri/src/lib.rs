@@ -108,6 +108,13 @@ pub fn run() {
             commands::test_dependencies,
             commands::get_status,
             commands::pause_buffering,
+            commands::list_hotkeys,
+            commands::check_hotkey_conflicts,
+            commands::set_hotkey_binding,
+            commands::set_hotkey_seconds,
+            commands::set_hotkey_enabled,
+            commands::add_hotkey,
+            commands::remove_hotkey,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ClipHotkey");
