@@ -1,6 +1,87 @@
 use chrono::{DateTime, Duration, Local};
+use serde::Serialize;
 use std::path::PathBuf;
 use std::time::Duration as StdDuration;
+
+/// Serializable status shared by emitted events, commands and the UI. It lives
+/// here, outside the Tauri-gated code, so reconnect/pause behaviour is testable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChannelStatusState {
+    Offline,
+    Connecting,
+    Buffering,
+    Reconnecting,
+    Error,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelStatus {
+    pub channel: String,
+    pub state: ChannelStatusState,
+    pub buffered_seconds: u32,
+    pub message: Option<String>,
+}
+
+/// Why the capture loop stopped polling an ffmpeg process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureOutcome {
+    Running,
+    Exited,
+    Paused,
+    Cancelled,
+}
+
+pub fn capture_outcome(cancelled: bool, paused: bool, child_running: bool) -> CaptureOutcome {
+    if cancelled {
+        CaptureOutcome::Cancelled
+    } else if paused {
+        CaptureOutcome::Paused
+    } else if child_running {
+        CaptureOutcome::Running
+    } else {
+        CaptureOutcome::Exited
+    }
+}
+
+/// Status to publish when a capture attempt ends. A real ffmpeg exit means the
+/// stream dropped; a pause or shutdown must not be reported as a stream drop.
+pub fn status_after_capture_outcome(
+    channel: &str,
+    outcome: CaptureOutcome,
+    buffered_seconds: Option<u32>,
+) -> ChannelStatus {
+    let (state, message) = match outcome {
+        CaptureOutcome::Exited => (
+            ChannelStatusState::Reconnecting,
+            Some("Stream ended; reconnecting".to_string()),
+        ),
+        CaptureOutcome::Paused => (
+            ChannelStatusState::Connecting,
+            Some("Buffering paused".to_string()),
+        ),
+        CaptureOutcome::Cancelled | CaptureOutcome::Running => (ChannelStatusState::Offline, None),
+    };
+    ChannelStatus {
+        channel: channel.to_string(),
+        state,
+        // Segments from a dead capture session must never be clipped.
+        buffered_seconds: if outcome == CaptureOutcome::Exited {
+            0
+        } else {
+            buffered_seconds.unwrap_or(0)
+        },
+        message,
+    }
+}
+
+/// Only a live capture may be clipped. Offline, paused, reconnecting and error
+/// states all fail with `NoActiveBuffer` instead of saving a stale clip.
+pub fn can_clip(status: Option<&ChannelStatus>) -> bool {
+    status
+        .map(|status| status.state == ChannelStatusState::Buffering)
+        .unwrap_or(false)
+}
 
 #[cfg(not(test))]
 use chrono::{NaiveDateTime, TimeZone};
@@ -14,7 +95,7 @@ use crate::config::{AppConfig, Quality};
 #[cfg(not(test))]
 use crate::error::AppError;
 #[cfg(not(test))]
-use crate::events::{emit, AppEvent, ChannelStatus, ChannelStatusState};
+use crate::events::{emit, AppEvent};
 #[cfg(not(test))]
 use crate::stream::resolve_stream_url;
 #[cfg(not(test))]
@@ -341,9 +422,11 @@ impl BufferManager {
         if let Ok(mut statuses) = self.statuses.lock() {
             for status in statuses.values_mut() {
                 if paused {
-                    status.state = ChannelStatusState::Connecting;
-                    status.message = Some("Buffering paused".to_string());
-                } else {
+                    if status.state != ChannelStatusState::Offline {
+                        status.state = ChannelStatusState::Connecting;
+                        status.message = Some("Buffering paused".to_string());
+                    }
+                } else if status.message.as_deref() == Some("Buffering paused") {
                     status.message = None;
                 }
                 emit(&self.app, AppEvent::BufferStatus(status.clone()));
@@ -356,10 +439,7 @@ impl BufferManager {
     }
 
     pub fn clip_last(&self, channel: &str, seconds: u32) -> Result<ClipMeta, AppError> {
-        let status = self
-            .status(channel)
-            .ok_or(AppError::NoActiveBuffer)?;
-        if status.state != ChannelStatusState::Buffering {
+        if !can_clip(self.status(channel).as_ref()) {
             return Err(AppError::NoActiveBuffer);
         }
 
@@ -400,6 +480,9 @@ fn buffer_loop(
     child_handle: Arc<Mutex<Option<Child>>>,
 ) {
     let mut attempt = 0_u32;
+    // A pause keeps the existing segments so the user can still clip the last
+    // seconds; a fresh session or a real stream drop starts a clean buffer.
+    let mut resuming_from_pause = false;
 
     while !cancel.load(Ordering::Relaxed) {
         if paused.load(Ordering::Relaxed) {
@@ -418,7 +501,10 @@ fn buffer_loop(
 
         match resolve_stream_url(&channel, quality, &streamlink_path) {
             Ok(url) => {
-                let _ = std::fs::remove_dir_all(&segment_dir);
+                if !resuming_from_pause {
+                    let _ = std::fs::remove_dir_all(&segment_dir);
+                }
+                resuming_from_pause = false;
                 if std::fs::create_dir_all(&segment_dir).is_err() {
                     publish_status(
                         &app,
@@ -492,22 +578,28 @@ fn buffer_loop(
                     }
                 }
 
-                loop {
-                    if cancel.load(Ordering::Relaxed) || paused.load(Ordering::Relaxed) {
-                        break;
-                    }
-
+                let mut last_buffered = 0_u32;
+                let exit_outcome = loop {
                     let running = child_handle
                         .lock()
                         .ok()
-                        .and_then(|mut guard| guard.as_mut().map(|child| child.try_wait().ok().flatten().is_none()))
+                        .and_then(|mut guard| {
+                            guard
+                                .as_mut()
+                                .map(|child| child.try_wait().ok().flatten().is_none())
+                        })
                         .unwrap_or(false);
-                    if !running {
-                        break;
+                    let outcome = capture_outcome(
+                        cancel.load(Ordering::Relaxed),
+                        paused.load(Ordering::Relaxed),
+                        running,
+                    );
+                    if outcome != CaptureOutcome::Running {
+                        break outcome;
                     }
 
                     let mut segments = scan_segments(&segment_dir);
-                    let buffered = segments
+                    last_buffered = segments
                         .first()
                         .map(|segment| (Local::now() - segment.start).num_seconds().max(0) as u32)
                         .unwrap_or(0);
@@ -515,14 +607,14 @@ fn buffer_loop(
                         &app,
                         &channel,
                         ChannelStatusState::Buffering,
-                        buffered,
+                        last_buffered,
                         None,
                         &app_data_dir,
                     );
                     let _ = prune_segments(&mut segments, keep_seconds, Local::now());
 
                     thread::sleep(StdDuration::from_secs(1));
-                }
+                };
 
                 if let Ok(mut guard) = child_handle.lock() {
                     if let Some(child) = guard.as_mut() {
@@ -531,16 +623,47 @@ fn buffer_loop(
                     }
                     *guard = None;
                 }
-                publish_status(
-                    &app,
-                    &channel,
-                    ChannelStatusState::Reconnecting,
-                    0,
-                    Some("Stream ended; reconnecting".to_string()),
-                    &app_data_dir,
-                );
-                thread::sleep(RetryPolicy::next_delay(attempt));
-                attempt += 1;
+
+                match exit_outcome {
+                    CaptureOutcome::Exited => {
+                        publish_status_struct(
+                            &app,
+                            status_after_capture_outcome(
+                                &channel,
+                                CaptureOutcome::Exited,
+                                None,
+                            ),
+                        );
+                        // Segments from the dead session are no longer usable.
+                        let _ = std::fs::remove_dir_all(&segment_dir);
+                        let _ = std::fs::create_dir_all(&segment_dir);
+                        thread::sleep(RetryPolicy::next_delay(attempt));
+                        attempt += 1;
+                    }
+                    CaptureOutcome::Paused => {
+                        publish_status_struct(
+                            &app,
+                            status_after_capture_outcome(
+                                &channel,
+                                CaptureOutcome::Paused,
+                                Some(last_buffered),
+                            ),
+                        );
+                        resuming_from_pause = true;
+                    }
+                    CaptureOutcome::Cancelled => {
+                        publish_status(
+                            &app,
+                            &channel,
+                            ChannelStatusState::Offline,
+                            0,
+                            None,
+                            &app_data_dir,
+                        );
+                        break;
+                    }
+                    CaptureOutcome::Running => unreachable!(),
+                }
             }
             Err(AppError::StreamOffline(_)) => {
                 publish_status(
@@ -577,12 +700,19 @@ fn publish_status(
     message: Option<String>,
     _app_data_dir: &Path,
 ) {
-    let status = ChannelStatus {
-        channel: channel.to_string(),
-        state,
-        buffered_seconds,
-        message,
-    };
+    publish_status_struct(
+        app,
+        ChannelStatus {
+            channel: channel.to_string(),
+            state,
+            buffered_seconds,
+            message,
+        },
+    );
+}
+
+#[cfg(not(test))]
+fn publish_status_struct(app: &AppHandle, status: ChannelStatus) {
     if let Some(app_state) = app.try_state::<crate::AppState>() {
         if let Ok(buffers) = app_state.buffers.lock() {
             buffers.record_status(status.clone());
@@ -653,5 +783,51 @@ mod tests {
         assert_eq!(RetryPolicy::next_delay(0), StdDuration::from_secs(1));
         assert_eq!(RetryPolicy::next_delay(3), StdDuration::from_secs(8));
         assert_eq!(RetryPolicy::next_delay(99), StdDuration::from_secs(30));
+    }
+
+    #[test]
+    fn ffmpeg_exit_while_live_sets_reconnecting_status() {
+        let status = status_after_capture_outcome("foo", CaptureOutcome::Exited, Some(40));
+
+        assert_eq!(status.channel, "foo");
+        assert_eq!(status.state, ChannelStatusState::Reconnecting);
+        assert_eq!(status.buffered_seconds, 0);
+    }
+
+    #[test]
+    fn pause_is_not_reported_as_a_stream_drop() {
+        let status = status_after_capture_outcome("foo", CaptureOutcome::Paused, Some(40));
+
+        assert_eq!(status.state, ChannelStatusState::Connecting);
+        assert_eq!(status.message.as_deref(), Some("Buffering paused"));
+    }
+
+    #[test]
+    fn capture_outcome_prefers_cancel_then_pause() {
+        assert_eq!(capture_outcome(true, true, true), CaptureOutcome::Cancelled);
+        assert_eq!(capture_outcome(false, true, true), CaptureOutcome::Paused);
+        assert_eq!(capture_outcome(false, false, true), CaptureOutcome::Running);
+        assert_eq!(capture_outcome(false, false, false), CaptureOutcome::Exited);
+    }
+
+    #[test]
+    fn clip_last_with_offline_active_channel_returns_no_active_buffer() {
+        let offline = ChannelStatus {
+            channel: "foo".to_string(),
+            state: ChannelStatusState::Offline,
+            buffered_seconds: 0,
+            message: None,
+        };
+        assert!(!can_clip(None), "a missing status must not be clipped");
+        assert!(
+            !can_clip(Some(&offline)),
+            "an offline channel must not be clipped"
+        );
+
+        let buffering = ChannelStatus {
+            state: ChannelStatusState::Buffering,
+            ..offline
+        };
+        assert!(can_clip(Some(&buffering)));
     }
 }

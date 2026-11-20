@@ -105,6 +105,7 @@ export default function ChannelList({
               message: null,
             };
             const isActive = activeChannel === channel;
+            const isPaused = status.message === "Buffering paused";
             const reason = status.message ?? STATE_FALLBACK[status.state];
             const percent =
               bufferSeconds > 0
@@ -132,7 +133,7 @@ export default function ChannelList({
                     <span className="channel-name">{channel}</span>
                     <span className={`state-chip chip-${status.state}`}>
                       <span className="state-dot" aria-hidden="true" />
-                      {STATE_LABEL[status.state]}
+                      {isPaused ? "Paused" : STATE_LABEL[status.state]}
                     </span>
                     {isActive && <span className="active-tag">Active</span>}
                   </div>
