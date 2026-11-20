@@ -1,0 +1,247 @@
+use crate::error::AppError;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const MIN_CLIP_SECONDS: u32 = 10;
+pub const MAX_CLIP_SECONDS: u32 = 120;
+pub const BUFFER_MARGIN_SECONDS: u32 = 15;
+pub const DEFAULT_BUFFER_SECONDS: u32 = 120;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    Source,
+    #[serde(rename = "720p")]
+    P720,
+    #[serde(rename = "480p")]
+    P480,
+}
+
+impl Quality {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Quality::Source => "source",
+            Quality::P720 => "720p",
+            Quality::P480 => "480p",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Dark,
+    Light,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HotkeyConfig {
+    pub id: String,
+    pub binding: String,
+    pub seconds: u32,
+    pub enabled: bool,
+}
+
+impl HotkeyConfig {
+    pub fn new(id: &str, binding: &str, seconds: u32) -> Self {
+        Self {
+            id: id.to_string(),
+            binding: binding.to_string(),
+            seconds,
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub channels: Vec<String>,
+    pub active_channel: Option<String>,
+    pub hotkeys: Vec<HotkeyConfig>,
+    pub output_dir: PathBuf,
+    pub quality: Quality,
+    pub buffer_seconds: u32,
+    pub theme: Theme,
+    pub notifications: bool,
+    pub sound: bool,
+    pub start_with_system: bool,
+    pub minimize_to_tray: bool,
+    pub create_twitch_clip: bool,
+    pub twitch_client_id: Option<String>,
+    pub streamlink_path: String,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        let output_dir = dirs::video_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("ClipHotkey");
+
+        Self {
+            channels: Vec::new(),
+            active_channel: None,
+            hotkeys: vec![
+                HotkeyConfig::new("clip-1", "F9", 30),
+                HotkeyConfig::new("clip-2", "F10", 60),
+                HotkeyConfig::new("clip-3", "Ctrl+Shift+C", 15),
+            ],
+            output_dir,
+            quality: Quality::Source,
+            buffer_seconds: DEFAULT_BUFFER_SECONDS,
+            theme: Theme::Dark,
+            notifications: true,
+            sound: true,
+            start_with_system: false,
+            minimize_to_tray: true,
+            create_twitch_clip: false,
+            twitch_client_id: None,
+            streamlink_path: "streamlink".to_string(),
+        }
+    }
+}
+
+impl AppConfig {
+    pub fn load(path: &Path) -> Result<Self, AppError> {
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let contents = std::fs::read_to_string(path)?;
+        let mut config: Self = serde_json::from_str(&contents)
+            .map_err(|e| AppError::InvalidConfig(format!("config.json is malformed: {e}")))?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), AppError> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let json = serde_json::to_string_pretty(self)
+            .map_err(|e| AppError::Other(format!("Could not serialize settings: {e}")))?;
+        std::fs::write(path, json)?;
+        Ok(())
+    }
+
+    /// Validates the config and normalizes values that must satisfy a constraint.
+    /// In particular, the buffer must always cover the longest enabled hotkey.
+    pub fn validate(&mut self) -> Result<(), AppError> {
+        for hotkey in &self.hotkeys {
+            if !(MIN_CLIP_SECONDS..=MAX_CLIP_SECONDS).contains(&hotkey.seconds) {
+                return Err(AppError::InvalidConfig(format!(
+                    "Clip length {}s is out of range ({}-{}s)",
+                    hotkey.seconds, MIN_CLIP_SECONDS, MAX_CLIP_SECONDS
+                )));
+            }
+            if hotkey.binding.trim().is_empty() {
+                return Err(AppError::InvalidConfig("A hotkey binding cannot be empty".into()));
+            }
+        }
+
+        let longest = self
+            .hotkeys
+            .iter()
+            .filter(|h| h.enabled)
+            .map(|h| h.seconds)
+            .max()
+            .unwrap_or(MIN_CLIP_SECONDS);
+        let required = longest + BUFFER_MARGIN_SECONDS;
+        if self.buffer_seconds < required {
+            self.buffer_seconds = required;
+        }
+
+        Ok(())
+    }
+
+    pub fn config_path(app_data_dir: &Path) -> PathBuf {
+        app_data_dir.join("config.json")
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DependencyStatus {
+    pub ffmpeg: bool,
+    pub streamlink: bool,
+    pub ffmpeg_path: String,
+    pub streamlink_path: String,
+}
+
+fn executable_exists(command: &str) -> bool {
+    std::process::Command::new(command)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+pub fn check_dependencies(streamlink_path: &str) -> DependencyStatus {
+    let ffmpeg_path = "ffmpeg".to_string();
+    DependencyStatus {
+        ffmpeg: executable_exists(&ffmpeg_path),
+        streamlink: executable_exists(streamlink_path),
+        ffmpeg_path,
+        streamlink_path: streamlink_path.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn default_config_has_thirty_second_hotkey_and_120s_buffer() {
+        let config = AppConfig::default();
+        assert_eq!(config.hotkeys.len(), 3);
+        assert_eq!(config.hotkeys[0].binding, "F9");
+        assert_eq!(config.hotkeys[0].seconds, 30);
+        assert_eq!(config.hotkeys[1].binding, "F10");
+        assert_eq!(config.hotkeys[2].binding, "Ctrl+Shift+C");
+        assert_eq!(config.buffer_seconds, 120);
+    }
+
+    #[test]
+    fn config_json_round_trips() {
+        let mut config = AppConfig::default();
+        config.channels.push("some_channel".to_string());
+        config.output_dir = PathBuf::from("C:/clips");
+        config.quality = Quality::P720;
+        config.theme = Theme::Light;
+
+        let json = serde_json::to_string(&config).unwrap();
+        let restored: AppConfig = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(restored.channels, vec!["some_channel".to_string()]);
+        assert_eq!(restored.output_dir, PathBuf::from("C:/clips"));
+        assert!(matches!(restored.quality, Quality::P720));
+        assert!(matches!(restored.theme, Theme::Light));
+    }
+
+    #[test]
+    fn invalid_clip_length_is_rejected() {
+        let mut config = AppConfig::default();
+        config.hotkeys[0].seconds = 9;
+        assert!(config.validate().is_err(), "9s must be rejected");
+        config.hotkeys[0].seconds = 121;
+        assert!(config.validate().is_err(), "121s must be rejected");
+        config.hotkeys[0].seconds = 10;
+        assert!(config.validate().is_ok(), "10s must be accepted");
+        config.hotkeys[0].seconds = 120;
+        assert!(config.validate().is_ok(), "120s must be accepted");
+    }
+
+    #[test]
+    fn buffer_is_expanded_to_cover_longest_hotkey() {
+        let mut config = AppConfig::default();
+        config.buffer_seconds = 30;
+        config.hotkeys[0].seconds = 60;
+        config.hotkeys[1].enabled = false;
+        config.hotkeys[2].enabled = false;
+
+        config.validate().unwrap();
+
+        assert_eq!(config.buffer_seconds, 75);
+    }
+}
