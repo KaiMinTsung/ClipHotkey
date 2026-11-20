@@ -25,6 +25,15 @@ impl Quality {
             Quality::P480 => "480p",
         }
     }
+
+    /// streamlink uses `best` for the highest available variant.
+    pub fn streamlink_quality(&self) -> &'static str {
+        match self {
+            Quality::Source => "best",
+            Quality::P720 => "720p",
+            Quality::P480 => "480p",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

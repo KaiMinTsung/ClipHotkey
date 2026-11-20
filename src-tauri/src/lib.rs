@@ -1,8 +1,40 @@
+pub mod buffer;
+pub mod clip;
 pub mod config;
 pub mod error;
+pub mod stream;
 
+#[cfg(not(test))]
+pub mod commands;
+#[cfg(not(test))]
+pub mod events;
+#[cfg(not(test))]
+pub mod hotkeys;
+
+#[cfg(not(test))]
+use buffer::BufferManager;
+#[cfg(not(test))]
+use config::AppConfig;
+#[cfg(not(test))]
+use events::{emit, AppEvent};
+#[cfg(not(test))]
+use std::fs;
+#[cfg(not(test))]
+use std::path::PathBuf;
+#[cfg(not(test))]
+use std::sync::Mutex;
+#[cfg(not(test))]
 use tauri::Manager;
 
+#[cfg(not(test))]
+pub struct AppState {
+    pub config: Mutex<AppConfig>,
+    pub buffers: Mutex<BufferManager>,
+    pub config_path: PathBuf,
+    pub app_data_dir: PathBuf,
+}
+
+#[cfg(not(test))]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -18,6 +50,65 @@ pub fn run() {
             None,
         ))
         .plugin(tauri_plugin_shell::init())
+        .setup(|app| {
+            let app_handle = app.handle().clone();
+            let app_data_dir = app.path().app_data_dir()?;
+            fs::create_dir_all(&app_data_dir)?;
+
+            let config_path = AppConfig::config_path(&app_data_dir);
+            let mut config = match AppConfig::load(&config_path) {
+                Ok(config) => config,
+                Err(error) => {
+                    emit(
+                        &app_handle,
+                        AppEvent::Error(format!(
+                            "Could not load settings ({error}). Using defaults."
+                        )),
+                    );
+                    AppConfig::default()
+                }
+            };
+            config.validate()?;
+            if let Err(error) = fs::create_dir_all(&config.output_dir) {
+                emit(
+                    &app_handle,
+                    AppEvent::Error(format!(
+                        "Could not create the clips folder '{}': {error}",
+                        config.output_dir.display()
+                    )),
+                );
+            }
+            let _ = config.save(&config_path);
+
+            let hotkey_configs = config.hotkeys.clone();
+            let buffers = BufferManager::new(app_handle.clone(), app_data_dir.clone(), &config);
+
+            app.manage(AppState {
+                config: Mutex::new(config.clone()),
+                buffers: Mutex::new(buffers),
+                config_path,
+                app_data_dir,
+            });
+
+            {
+                let state = app.state::<AppState>();
+                let mut buffers = state.buffers.lock().map_err(|error| {
+                    error::AppError::Other(format!("Buffer manager is unavailable: {error}"))
+                })?;
+                buffers.sync_channels(&config);
+            }
+
+            hotkeys::register_all(&app_handle, &hotkey_configs)?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_config,
+            commands::update_config,
+            commands::trigger_clip,
+            commands::test_dependencies,
+            commands::get_status,
+            commands::pause_buffering,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running ClipHotkey");
 }
