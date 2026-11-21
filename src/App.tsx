@@ -83,7 +83,6 @@ export default function App() {
           </span>
           <div className="brand-copy">
             <h1>ClipHotkey</h1>
-            <p>Live buffer, instant clips.</p>
           </div>
         </div>
         <div className="header-actions">
@@ -92,7 +91,7 @@ export default function App() {
             title={isTwitchOnly ? "Official clips need Twitch sign-in" : dependencyMessage}
           >
             <span className="state-dot" aria-hidden="true" />
-            {isTwitchOnly ? "Twitch only" : dependenciesReady ? "Tools ready" : "Setup needed"}
+            {isTwitchOnly ? "Twitch only" : dependenciesReady ? "Ready" : "Setup"}
           </span>
           <button
             type="button"
@@ -162,35 +161,39 @@ export default function App() {
               onBack={() => setView("dashboard")}
             />
           ) : (
-            <div className="panel-stack">
-              <ChannelList
-                channels={config.channels}
-                statuses={statuses}
-                activeChannel={config.active_channel}
-                bufferSeconds={config.buffer_seconds}
-                clipMode={config.clip_mode}
-                hotkeys={config.hotkeys}
-                onAdd={addChannel}
-                onRemove={removeChannel}
-                onSelect={setActiveChannel}
-              />
-              <HotkeyEditor
-                hotkeys={config.hotkeys}
-                clipMode={config.clip_mode}
-                conflicts={conflicts}
-                onBinding={setHotkeyBinding}
-                onSeconds={setHotkeySeconds}
-                onEnabled={setHotkeyEnabled}
-                onAdd={addHotkey}
-                onRemove={removeHotkey}
-              />
-              <RecentClips
-                clips={clips}
-                onPlay={playClip}
-                onOpenFolder={openClipsFolder}
-                onRename={renameClip}
-                onDelete={deleteClip}
-              />
+            <div className="dashboard-grid">
+              <div className="dashboard-main">
+                <ChannelList
+                  channels={config.channels}
+                  statuses={statuses}
+                  activeChannel={config.active_channel}
+                  bufferSeconds={config.buffer_seconds}
+                  clipMode={config.clip_mode}
+                  hotkeys={config.hotkeys}
+                  onAdd={addChannel}
+                  onRemove={removeChannel}
+                  onSelect={setActiveChannel}
+                />
+              </div>
+              <div className="dashboard-rail">
+                <HotkeyEditor
+                  hotkeys={config.hotkeys}
+                  clipMode={config.clip_mode}
+                  conflicts={conflicts}
+                  onBinding={setHotkeyBinding}
+                  onSeconds={setHotkeySeconds}
+                  onEnabled={setHotkeyEnabled}
+                  onAdd={addHotkey}
+                  onRemove={removeHotkey}
+                />
+                <RecentClips
+                  clips={clips}
+                  onPlay={playClip}
+                  onOpenFolder={openClipsFolder}
+                  onRename={renameClip}
+                  onDelete={deleteClip}
+                />
+              </div>
             </div>
           )
         ) : null}

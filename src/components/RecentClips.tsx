@@ -176,12 +176,9 @@ export default function RecentClips({
   onDelete,
 }: RecentClipsProps) {
   return (
-    <section className="settings-panel" aria-labelledby="clips-heading">
-      <div className="panel-head">
-        <div>
-          <h2 id="clips-heading">Recent clips</h2>
-          <p className="panel-subtitle">Saved MP4s from your rolling buffer.</p>
-        </div>
+    <section className="block" aria-labelledby="clips-heading">
+      <div className="block-head">
+        <h2 id="clips-heading">Recent clips</h2>
         <button type="button" className="ghost-button" onClick={onOpenFolder}>
           <FolderIcon size={14} />
           Open folder
@@ -190,12 +187,9 @@ export default function RecentClips({
 
       {clips.length === 0 ? (
         <div className="empty-clips">
-          <FilmIcon size={26} />
+          <FilmIcon size={22} />
           <strong>No clips yet</strong>
-          <span>
-            Go live on an active channel, then press a hotkey or click “Clip
-            now”.
-          </span>
+          <span>Buffer a live channel, then press a hotkey.</span>
         </div>
       ) : (
         <div className="clip-grid">

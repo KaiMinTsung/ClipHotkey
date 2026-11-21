@@ -51,15 +51,10 @@ export default function ChannelList({
   const enabledHotkeys = hotkeys.filter((hotkey) => hotkey.enabled);
 
   return (
-    <section className="channels-panel" aria-labelledby="channels-heading">
-      <div className="panel-head">
-        <div>
-          <h2 id="channels-heading">Monitored channels</h2>
-          <p className="panel-subtitle">
-            Hotkeys clip the channel marked as active.
-          </p>
-        </div>
-        <span className="count-chip">{channels.length}</span>
+    <section className="block channels-block" aria-labelledby="channels-heading">
+      <div className="block-head">
+        <h2 id="channels-heading">Channels</h2>
+        <span className="block-meta">{channels.length}</span>
       </div>
 
       <form className="add-channel" onSubmit={submit}>
@@ -67,13 +62,13 @@ export default function ChannelList({
           type="text"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Channel name or twitch.tv/url"
+          placeholder="Channel name or URL"
           aria-label="Channel to monitor"
           spellCheck={false}
         />
         <button type="submit" className="primary-button">
-          <PlusIcon />
-          Add channel
+          <PlusIcon size={14} />
+          Add
         </button>
       </form>
 
@@ -98,7 +93,7 @@ export default function ChannelList({
             <FilmIcon size={26} />
           </span>
           <h3>No channels yet</h3>
-          <p>Add a Twitch channel above to clip with hotkeys.</p>
+          <p>Add a channel to start buffering.</p>
         </div>
       ) : (
         <ul className="channel-list">
@@ -141,12 +136,12 @@ export default function ChannelList({
                   <div className="channel-name-line">
                     <span className="channel-name">{channel}</span>
                     {isTwitchOnly ? (
-                      <span className="state-chip chip-twitch">
+                      <span className="status-label status-twitch">
                         <span className="state-dot" aria-hidden="true" />
                         Twitch only
                       </span>
                     ) : (
-                      <span className={`state-chip chip-${status.state}`}>
+                      <span className={`status-label status-${status.state}`}>
                         <span className="state-dot" aria-hidden="true" />
                         {isPaused ? "Paused" : STATE_LABEL[status.state]}
                       </span>

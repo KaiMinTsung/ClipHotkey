@@ -30,12 +30,10 @@ interface SettingsPageProps {
 
 function Toggle({
   label,
-  description,
   checked,
   onChange,
 }: {
   label: string;
-  description: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
@@ -43,7 +41,6 @@ function Toggle({
     <label className="setting-row setting-toggle">
       <span className="setting-copy">
         <strong>{label}</strong>
-        <span>{description}</span>
       </span>
       <input
         type="checkbox"
@@ -144,25 +141,15 @@ export default function SettingsPage({
           <BackIcon size={14} />
           Dashboard
         </button>
-        <div>
-          <h2>Settings</h2>
-          <p className="panel-subtitle">Changes save automatically.</p>
-        </div>
+        <h2>Settings</h2>
       </div>
 
       <div className="panel-stack">
         <section className="settings-panel" aria-labelledby="appearance-heading">
-          <div className="panel-head">
-            <div>
-              <h2 id="appearance-heading">Appearance</h2>
-              <p className="panel-subtitle">Choose the interface theme.</p>
-            </div>
+          <div className="block-head">
+            <h2 id="appearance-heading">Theme</h2>
           </div>
           <div className="setting-row">
-            <span className="setting-copy">
-              <strong>Theme</strong>
-              <span>Dark or light broadcast surface.</span>
-            </span>
             <div className="segmented" role="group" aria-label="Theme">
               <button
                 type="button"
@@ -185,17 +172,13 @@ export default function SettingsPage({
         </section>
 
         <section className="settings-panel" aria-labelledby="clipping-heading">
-          <div className="panel-head">
-            <div>
-              <h2 id="clipping-heading">Clips &amp; buffer</h2>
-              <p className="panel-subtitle">What a hotkey saves and how much is retained.</p>
-            </div>
+          <div className="block-head">
+            <h2 id="clipping-heading">Clips &amp; buffer</h2>
           </div>
 
           <div className="setting-row setting-stack">
             <span className="setting-copy">
               <strong>Clip mode</strong>
-              <span>Choose what happens when a clip hotkey fires.</span>
             </span>
             <div className="segmented" role="group" aria-label="Clip mode">
               {(["local-only", "both", "twitch-only"] as ClipMode[]).map((mode) => (
@@ -218,7 +201,6 @@ export default function SettingsPage({
               <div className="setting-row setting-stack">
                 <label className="setting-copy" htmlFor="output-dir">
                   <strong>Output folder</strong>
-                  <span>Saved clips land here as {`{channel}_{date}_{time}.mp4`}.</span>
                 </label>
                 <div className="folder-row">
                   <input
@@ -248,7 +230,6 @@ export default function SettingsPage({
               <div className="setting-row">
                 <label className="setting-copy" htmlFor="quality">
                   <strong>Stream quality</strong>
-                  <span>Source uses the highest available variant.</span>
                 </label>
                 <select
                   id="quality"
@@ -264,10 +245,6 @@ export default function SettingsPage({
               <div className="setting-row setting-stack">
                 <label className="setting-copy" htmlFor="buffer-seconds">
                   <strong>Buffer size</strong>
-                  <span>
-                    Seconds of video held in memory. Minimum {minimumBuffer}s covers your
-                    longest hotkey.
-                  </span>
                 </label>
                 <div className="buffer-input-row">
                   <input
@@ -296,15 +273,11 @@ export default function SettingsPage({
         </section>
 
         <section className="settings-panel" aria-labelledby="feedback-heading">
-          <div className="panel-head">
-            <div>
-              <h2 id="feedback-heading">Feedback</h2>
-              <p className="panel-subtitle">Confirmation when a clip is saved.</p>
-            </div>
+          <div className="block-head">
+            <h2 id="feedback-heading">Feedback</h2>
           </div>
           <Toggle
             label="Desktop notification"
-            description="Show a system notification with the clip details."
             checked={config.notifications}
             onChange={(notifications) =>
               onUpdate((current) => ({ ...current, notifications }))
@@ -312,22 +285,19 @@ export default function SettingsPage({
           />
           <Toggle
             label="Confirmation sound"
-            description="Play a short tone when a clip is saved."
             checked={config.sound}
-            onChange={(sound) => onUpdate((current) => ({ ...current, sound }))}
+            onChange={(sound) =>
+              onUpdate((current) => ({ ...current, sound }))
+            }
           />
         </section>
 
         <section className="settings-panel" aria-labelledby="system-heading">
-          <div className="panel-head">
-            <div>
-              <h2 id="system-heading">System</h2>
-              <p className="panel-subtitle">How ClipHotkey integrates with your desktop.</p>
-            </div>
+          <div className="block-head">
+            <h2 id="system-heading">System</h2>
           </div>
           <Toggle
             label="Start with system"
-            description="Launch ClipHotkey automatically when you sign in."
             checked={config.start_with_system}
             onChange={(start_with_system) =>
               onUpdate((current) => ({ ...current, start_with_system }))
@@ -335,7 +305,6 @@ export default function SettingsPage({
           />
           <Toggle
             label="Minimize to tray"
-            description="Closing the window keeps buffering in the system tray."
             checked={config.minimize_to_tray}
             onChange={(minimize_to_tray) =>
               onUpdate((current) => ({ ...current, minimize_to_tray }))

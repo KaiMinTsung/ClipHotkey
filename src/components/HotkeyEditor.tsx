@@ -25,24 +25,17 @@ export default function HotkeyEditor({
 }: HotkeyEditorProps) {
   const isTwitchOnly = clipMode === "twitch-only";
   return (
-    <section className="settings-panel" aria-labelledby="hotkeys-heading">
-      <div className="panel-head">
-        <div>
-          <h2 id="hotkeys-heading">Global hotkeys</h2>
-          <p className="panel-subtitle">
-            {isTwitchOnly
-              ? "Hotkeys trigger an official clip; Twitch chooses its length."
-              : "Save the last N seconds while another window has focus."}
-          </p>
-        </div>
+    <section className="block" aria-labelledby="hotkeys-heading">
+      <div className="block-head">
+        <h2 id="hotkeys-heading">Hotkeys</h2>
         <button type="button" className="ghost-button" onClick={onAdd}>
-          <PlusIcon />
+          <PlusIcon size={14} />
           Add
         </button>
       </div>
 
       {hotkeys.length === 0 ? (
-        <p className="empty-inline">No hotkeys configured. Add one to start clipping.</p>
+        <p className="empty-inline">No hotkeys yet.</p>
       ) : (
         <ul className="hotkey-list">
           {hotkeys.map((hotkey) => {

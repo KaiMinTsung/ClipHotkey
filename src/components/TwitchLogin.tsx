@@ -42,22 +42,11 @@ export default function TwitchLogin({
 
   const signedIn = Boolean(status?.signed_in && !status.expired);
   const needsReauth = Boolean(status?.signed_in && status.expired);
-  const isTwitchOnly = config.clip_mode === "twitch-only";
 
   return (
     <section className="settings-panel" aria-labelledby="twitch-heading">
-      <div className="panel-head">
-        <div>
-          <h2 id="twitch-heading">Official Twitch clips</h2>
-          <p className="panel-subtitle">
-            {isTwitchOnly
-              ? "Official clips require Twitch sign-in."
-              : "Optional. Local MP4s always save without Twitch credentials."}
-          </p>
-        </div>
-        <span className="twitch-badge" aria-hidden="true">
-          TWITCH
-        </span>
+      <div className="block-head">
+        <h2 id="twitch-heading">Twitch sign-in</h2>
       </div>
 
       <div className="setting-row setting-stack">
@@ -65,8 +54,8 @@ export default function TwitchLogin({
           <strong>Client ID</strong>
           <span>
             Create an app at{" "}
-            <code className="inline-code">dev.twitch.tv/console/apps</code> and add{" "}
-            <code className="inline-code">http://localhost:3000</code> as its OAuth
+            <code className="inline-code">dev.twitch.tv/console/apps</code>; add{" "}
+            <code className="inline-code">http://localhost:3000</code> as its
             Redirect URL.
           </span>
         </label>
@@ -125,10 +114,6 @@ export default function TwitchLogin({
           the redirect.
         </p>
       )}
-
-      <p className="setting-hint">
-        Choose Clip mode in Clips &amp; buffer to enable official clips.
-      </p>
     </section>
   );
 }
