@@ -1,5 +1,6 @@
 export type Quality = "source" | "720p" | "480p";
 export type Theme = "dark" | "light";
+export type ClipMode = "local-only" | "both" | "twitch-only";
 
 export interface HotkeyConfig {
   id: string;
@@ -20,7 +21,7 @@ export interface AppConfig {
   sound: boolean;
   start_with_system: boolean;
   minimize_to_tray: boolean;
-  create_twitch_clip: boolean;
+  clip_mode: ClipMode;
   twitch_client_id: string | null;
   streamlink_path: string;
 }

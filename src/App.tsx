@@ -58,9 +58,6 @@ export default function App() {
     document.documentElement.dataset.theme = config?.theme ?? "dark";
   }, [config?.theme]);
 
-  const dependenciesReady = Boolean(
-    dependencies?.ffmpeg && dependencies.streamlink,
-  );
   const dependencyMessage = dependencies
     ? dependencies.hints.length
       ? dependencies.hints.join(" ")
@@ -73,6 +70,9 @@ export default function App() {
     : "Checking tools…";
   const dependencyHints = dependencies?.hints ?? [];
   const primaryHotkey = config?.hotkeys.find((hotkey) => hotkey.enabled)?.binding;
+  const isTwitchOnly = config?.clip_mode === "twitch-only";
+  const dependenciesReady =
+    isTwitchOnly || Boolean(dependencies?.ffmpeg && dependencies.streamlink);
 
   return (
     <div className="app-shell">
@@ -89,10 +89,10 @@ export default function App() {
         <div className="header-actions">
           <span
             className={`dep-chip ${dependenciesReady ? "dep-ok" : "dep-warn"}`}
-            title={dependencyMessage}
+            title={isTwitchOnly ? "Official clips need Twitch sign-in" : dependencyMessage}
           >
             <span className="state-dot" aria-hidden="true" />
-            {dependenciesReady ? "Tools ready" : "Setup needed"}
+            {isTwitchOnly ? "Twitch only" : dependenciesReady ? "Tools ready" : "Setup needed"}
           </span>
           <button
             type="button"
@@ -125,7 +125,7 @@ export default function App() {
         </div>
       </header>
 
-      {dependencyHints.length > 0 && (
+      {!isTwitchOnly && dependencyHints.length > 0 && (
         <div className="setup-banner" role="alert">
           <strong>Setup needed before buffering can start</strong>
           <ul>
@@ -168,6 +168,7 @@ export default function App() {
                 statuses={statuses}
                 activeChannel={config.active_channel}
                 bufferSeconds={config.buffer_seconds}
+                clipMode={config.clip_mode}
                 hotkeys={config.hotkeys}
                 onAdd={addChannel}
                 onRemove={removeChannel}
@@ -197,10 +198,12 @@ export default function App() {
       <footer className="app-footer">
         <span>
           {config
-            ? `${config.quality} · ${config.buffer_seconds}s buffer`
+            ? isTwitchOnly
+              ? "Twitch clips · no local buffer"
+              : `${config.quality} · ${config.buffer_seconds}s buffer`
             : "ClipHotkey"}
         </span>
-        {config && (
+        {config && !isTwitchOnly && (
           <span className="output-path" title={config.output_dir}>
             {config.output_dir}
           </span>

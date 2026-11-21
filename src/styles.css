@@ -585,6 +585,11 @@ button:active:not(:disabled) {
   background: color-mix(in srgb, var(--live) 12%, transparent);
 }
 
+.chip-twitch {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .state-buffering .state-dot,
 .chip-buffering .state-dot {
   animation: tally-pulse 2s ease-in-out infinite;
@@ -1448,6 +1453,13 @@ button:active:not(:disabled) {
   color: var(--text-3);
   font-size: 11px;
   line-height: 1.4;
+}
+
+/* Nested inside a setting-row, which already supplies the padding. */
+.clip-mode-hint {
+  padding: 0;
+  color: var(--text-2);
+  font-size: 12px;
 }
 
 .setting-toggle.is-disabled {

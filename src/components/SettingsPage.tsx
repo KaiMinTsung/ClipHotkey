@@ -2,6 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import type {
   AppConfig,
+  ClipMode,
   Quality,
   Theme,
   TwitchLoginResult,
@@ -83,6 +84,14 @@ export default function SettingsPage({
 
   useEffect(() => setOutputDir(config.output_dir), [config.output_dir]);
   useEffect(() => setBufferSeconds(String(config.buffer_seconds)), [config.buffer_seconds]);
+
+  const isTwitchOnly = config.clip_mode === "twitch-only";
+  const clipModeHint: Record<ClipMode, string> = {
+    "local-only": "Saves a local MP4 from a rolling buffer.",
+    both: "Saves a local MP4 and creates an official Twitch clip.",
+    "twitch-only":
+      "Creates an official Twitch clip only. Twitch chooses the clip length; no local MP4 is saved.",
+  };
 
   const outputDirError = outputDir.trim().length === 0;
   const bufferValue = Number(bufferSeconds);
@@ -179,86 +188,111 @@ export default function SettingsPage({
           <div className="panel-head">
             <div>
               <h2 id="clipping-heading">Clips &amp; buffer</h2>
-              <p className="panel-subtitle">Where clips go and how much is retained.</p>
+              <p className="panel-subtitle">What a hotkey saves and how much is retained.</p>
             </div>
           </div>
 
           <div className="setting-row setting-stack">
-            <label className="setting-copy" htmlFor="output-dir">
-              <strong>Output folder</strong>
-              <span>Saved clips land here as {`{channel}_{date}_{time}.mp4`}.</span>
-            </label>
-            <div className="folder-row">
-              <input
-                id="output-dir"
-                type="text"
-                value={outputDir}
-                onChange={(event) => setOutputDir(event.target.value)}
-                onBlur={commitOutputDir}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") commitOutputDir();
-                }}
-                spellCheck={false}
-                aria-invalid={outputDirError}
-              />
-              <button type="button" className="ghost-button" onClick={browseFolder}>
-                <FolderIcon size={14} />
-                Browse
-              </button>
+            <span className="setting-copy">
+              <strong>Clip mode</strong>
+              <span>Choose what happens when a clip hotkey fires.</span>
+            </span>
+            <div className="segmented" role="group" aria-label="Clip mode">
+              {(["local-only", "both", "twitch-only"] as ClipMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={config.clip_mode === mode ? "selected" : ""}
+                  onClick={() => onUpdate((current) => ({ ...current, clip_mode: mode }))}
+                  aria-pressed={config.clip_mode === mode}
+                >
+                  {mode === "local-only" ? "Local only" : mode === "both" ? "Both" : "Twitch only"}
+                </button>
+              ))}
             </div>
-            {outputDirError && (
-              <p className="setting-error">
-                <AlertIcon size={13} /> Enter a folder path.
-              </p>
-            )}
+            <p className="setting-hint clip-mode-hint">{clipModeHint[config.clip_mode]}</p>
           </div>
 
-          <div className="setting-row">
-            <label className="setting-copy" htmlFor="quality">
-              <strong>Stream quality</strong>
-              <span>Source uses the highest available variant.</span>
-            </label>
-            <select
-              id="quality"
-              value={config.quality}
-              onChange={(event) => setQuality(event.target.value as Quality)}
-            >
-              <option value="source">Source (best)</option>
-              <option value="720p">720p</option>
-              <option value="480p">480p</option>
-            </select>
-          </div>
+          {!isTwitchOnly && (
+            <>
+              <div className="setting-row setting-stack">
+                <label className="setting-copy" htmlFor="output-dir">
+                  <strong>Output folder</strong>
+                  <span>Saved clips land here as {`{channel}_{date}_{time}.mp4`}.</span>
+                </label>
+                <div className="folder-row">
+                  <input
+                    id="output-dir"
+                    type="text"
+                    value={outputDir}
+                    onChange={(event) => setOutputDir(event.target.value)}
+                    onBlur={commitOutputDir}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitOutputDir();
+                    }}
+                    spellCheck={false}
+                    aria-invalid={outputDirError}
+                  />
+                  <button type="button" className="ghost-button" onClick={browseFolder}>
+                    <FolderIcon size={14} />
+                    Browse
+                  </button>
+                </div>
+                {outputDirError && (
+                  <p className="setting-error">
+                    <AlertIcon size={13} /> Enter a folder path.
+                  </p>
+                )}
+              </div>
 
-          <div className="setting-row setting-stack">
-            <label className="setting-copy" htmlFor="buffer-seconds">
-              <strong>Buffer size</strong>
-              <span>
-                Seconds of video held in memory. Minimum {minimumBuffer}s covers your
-                longest hotkey.
-              </span>
-            </label>
-            <div className="buffer-input-row">
-              <input
-                id="buffer-seconds"
-                type="number"
-                min={minimumBuffer}
-                max={600}
-                value={bufferSeconds}
-                onChange={(event) => setBufferSeconds(event.target.value)}
-                onBlur={commitBuffer}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") commitBuffer();
-                }}
-                aria-invalid={bufferError}
-              />
-              <span>seconds</span>
-            </div>
-            {bufferError && (
-              <p className="setting-error">
-                <AlertIcon size={13} /> Use a value between {minimumBuffer} and 600.
-              </p>
-            )}
-          </div>
+              <div className="setting-row">
+                <label className="setting-copy" htmlFor="quality">
+                  <strong>Stream quality</strong>
+                  <span>Source uses the highest available variant.</span>
+                </label>
+                <select
+                  id="quality"
+                  value={config.quality}
+                  onChange={(event) => setQuality(event.target.value as Quality)}
+                >
+                  <option value="source">Source (best)</option>
+                  <option value="720p">720p</option>
+                  <option value="480p">480p</option>
+                </select>
+              </div>
+
+              <div className="setting-row setting-stack">
+                <label className="setting-copy" htmlFor="buffer-seconds">
+                  <strong>Buffer size</strong>
+                  <span>
+                    Seconds of video held in memory. Minimum {minimumBuffer}s covers your
+                    longest hotkey.
+                  </span>
+                </label>
+                <div className="buffer-input-row">
+                  <input
+                    id="buffer-seconds"
+                    type="number"
+                    min={minimumBuffer}
+                    max={600}
+                    value={bufferSeconds}
+                    onChange={(event) => setBufferSeconds(event.target.value)}
+                    onBlur={commitBuffer}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitBuffer();
+                    }}
+                    aria-invalid={bufferError}
+                  />
+                  <span>seconds</span>
+                </div>
+                {bufferError && (
+                  <p className="setting-error">
+                    <AlertIcon size={13} /> Use a value between {minimumBuffer} and 600.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
         </section>
 
         <section className="settings-panel" aria-labelledby="feedback-heading">

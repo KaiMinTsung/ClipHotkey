@@ -123,32 +123,9 @@ export default function TwitchLogin({
         </p>
       )}
 
-      <label
-        className={`setting-row setting-toggle ${!signedIn ? "is-disabled" : ""}`}
-      >
-        <span className="setting-copy">
-          <strong>Create an official clip with every save</strong>
-          <span>
-            Requires sign-in. If Twitch is unavailable, the local clip still saves.
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={config.create_twitch_clip && signedIn}
-          disabled={!signedIn}
-          onChange={(event) =>
-            onUpdate((current) => ({
-              ...current,
-              create_twitch_clip: event.target.checked,
-            }))
-          }
-          aria-label="Create official Twitch clip"
-        />
-        <span className="toggle-track" aria-hidden="true">
-          <span className="toggle-knob" />
-        </span>
-      </label>
+      <p className="setting-hint">
+        Choose Clip mode in Clips &amp; buffer to enable official clips.
+      </p>
     </section>
   );
 }

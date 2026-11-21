@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { ChannelState, ChannelStatus, HotkeyConfig } from "../types";
+import type { ChannelState, ChannelStatus, ClipMode, HotkeyConfig } from "../types";
 import { AlertIcon, FilmIcon, PlusIcon, TrashIcon } from "./Icons";
 
 const STATE_LABEL: Record<ChannelState, string> = {
@@ -23,6 +23,7 @@ interface ChannelListProps {
   statuses: Record<string, ChannelStatus>;
   activeChannel: string | null;
   bufferSeconds: number;
+  clipMode?: ClipMode;
   hotkeys: HotkeyConfig[];
   onAdd: (raw: string) => boolean;
   onRemove: (channel: string) => void;
@@ -34,6 +35,7 @@ export default function ChannelList({
   statuses,
   activeChannel,
   bufferSeconds,
+  clipMode,
   hotkeys,
   onAdd,
   onRemove,
@@ -93,7 +95,7 @@ export default function ChannelList({
             <FilmIcon size={26} />
           </span>
           <h3>No channels yet</h3>
-          <p>Add a Twitch channel above to start buffering.</p>
+          <p>Add a Twitch channel above to clip with hotkeys.</p>
         </div>
       ) : (
         <ul className="channel-list">
@@ -105,8 +107,11 @@ export default function ChannelList({
               message: null,
             };
             const isActive = activeChannel === channel;
+            const isTwitchOnly = clipMode === "twitch-only";
             const isPaused = status.message === "Buffering paused";
-            const reason = status.message ?? STATE_FALLBACK[status.state];
+            const reason = isTwitchOnly
+              ? "Official clips only — no local buffer."
+              : status.message ?? STATE_FALLBACK[status.state];
             const percent =
               bufferSeconds > 0
                 ? Math.min(100, (status.buffered_seconds / bufferSeconds) * 100)
@@ -132,10 +137,17 @@ export default function ChannelList({
                 <div className="channel-copy">
                   <div className="channel-name-line">
                     <span className="channel-name">{channel}</span>
-                    <span className={`state-chip chip-${status.state}`}>
-                      <span className="state-dot" aria-hidden="true" />
-                      {isPaused ? "Paused" : STATE_LABEL[status.state]}
-                    </span>
+                    {isTwitchOnly ? (
+                      <span className="state-chip chip-twitch">
+                        <span className="state-dot" aria-hidden="true" />
+                        Twitch only
+                      </span>
+                    ) : (
+                      <span className={`state-chip chip-${status.state}`}>
+                        <span className="state-dot" aria-hidden="true" />
+                        {isPaused ? "Paused" : STATE_LABEL[status.state]}
+                      </span>
+                    )}
                     {isActive && <span className="active-tag">Active</span>}
                   </div>
                   {reason && (
@@ -146,27 +158,29 @@ export default function ChannelList({
                   )}
                 </div>
 
-                <div className="channel-buffer">
-                  <div className={`buffer-numbers${isFull ? " is-full" : ""}`}>
-                    <span className="buffer-value">
-                      {status.buffered_seconds}s
-                    </span>
-                    <span className="buffer-target">/ {bufferSeconds}s</span>
-                  </div>
-                  <div
-                    className="buffer-track"
-                    role="progressbar"
-                    aria-valuenow={status.buffered_seconds}
-                    aria-valuemin={0}
-                    aria-valuemax={bufferSeconds}
-                    aria-label={`Buffered seconds for ${channel}`}
-                  >
+                {!isTwitchOnly && (
+                  <div className="channel-buffer">
+                    <div className={`buffer-numbers${isFull ? " is-full" : ""}`}>
+                      <span className="buffer-value">
+                        {status.buffered_seconds}s
+                      </span>
+                      <span className="buffer-target">/ {bufferSeconds}s</span>
+                    </div>
                     <div
-                      className="buffer-fill"
-                      style={{ width: `${percent}%` }}
-                    />
+                      className="buffer-track"
+                      role="progressbar"
+                      aria-valuenow={status.buffered_seconds}
+                      aria-valuemin={0}
+                      aria-valuemax={bufferSeconds}
+                      aria-label={`Buffered seconds for ${channel}`}
+                    >
+                      <div
+                        className="buffer-fill"
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <button
                   type="button"

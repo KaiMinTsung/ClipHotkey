@@ -35,7 +35,7 @@ const mockConfig: AppConfig = {
   sound: true,
   start_with_system: false,
   minimize_to_tray: true,
-  create_twitch_clip: false,
+  clip_mode: "local-only",
   twitch_client_id: null,
   streamlink_path: "streamlink",
 };
