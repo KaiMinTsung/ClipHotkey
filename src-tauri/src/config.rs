@@ -17,6 +17,17 @@ pub enum Quality {
     P480,
 }
 
+/// What a hotkey saves when it fires. Serialized as kebab-case so the same
+/// strings can be used by the settings UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum ClipMode {
+    #[default]
+    LocalOnly,
+    Both,
+    TwitchOnly,
+}
+
 impl Quality {
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -101,7 +112,8 @@ pub struct AppConfig {
     pub sound: bool,
     pub start_with_system: bool,
     pub minimize_to_tray: bool,
-    pub create_twitch_clip: bool,
+    #[serde(default)]
+    pub clip_mode: ClipMode,
     pub twitch_client_id: Option<String>,
     pub streamlink_path: String,
 }
@@ -129,7 +141,7 @@ impl Default for AppConfig {
             sound: true,
             start_with_system: false,
             minimize_to_tray: true,
-            create_twitch_clip: false,
+            clip_mode: ClipMode::LocalOnly,
             twitch_client_id: None,
             streamlink_path: "streamlink".to_string(),
         }
@@ -142,8 +154,18 @@ impl AppConfig {
             return Ok(Self::default());
         }
         let contents = std::fs::read_to_string(path)?;
-        let mut config: Self = serde_json::from_str(&contents)
+        let value: serde_json::Value = serde_json::from_str(&contents)
             .map_err(|e| AppError::InvalidConfig(format!("config.json is malformed: {e}")))?;
+        let mut config: Self = serde_json::from_value(value.clone())
+            .map_err(|e| AppError::InvalidConfig(format!("config.json is malformed: {e}")))?;
+        // Configs written before clip modes existed only had the boolean.
+        if value.get("clip_mode").is_none() {
+            config.clip_mode = if value["create_twitch_clip"].as_bool().unwrap_or(false) {
+                ClipMode::Both
+            } else {
+                ClipMode::LocalOnly
+            };
+        }
         config.validate()?;
         Ok(config)
     }
@@ -193,6 +215,14 @@ impl AppConfig {
     }
 }
 
+pub fn uses_local_buffer(mode: ClipMode) -> bool {
+    matches!(mode, ClipMode::LocalOnly | ClipMode::Both)
+}
+
+pub fn creates_official_clip(mode: ClipMode) -> bool {
+    matches!(mode, ClipMode::Both | ClipMode::TwitchOnly)
+}
+
 /// Settings that only affect presentation or feedback must not tear down live
 /// ffmpeg capture sessions when they are saved.
 pub fn needs_buffer_restart(old: &AppConfig, new: &AppConfig) -> bool {
@@ -201,6 +231,7 @@ pub fn needs_buffer_restart(old: &AppConfig, new: &AppConfig) -> bool {
         || old.channels != new.channels
         || old.active_channel != new.active_channel
         || old.streamlink_path != new.streamlink_path
+        || (old.clip_mode == ClipMode::TwitchOnly) != (new.clip_mode == ClipMode::TwitchOnly)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -429,5 +460,93 @@ mod tests {
         ];
 
         assert_eq!(find_conflicts(&hotkeys), vec![("a".into(), "b".into())]);
+    }
+
+    fn temp_config_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "cliphotkey_mode_test_{}_{}",
+            std::process::id(),
+            chrono::Local::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn default_clip_mode_is_local_only() {
+        assert_eq!(AppConfig::default().clip_mode, ClipMode::LocalOnly);
+    }
+
+    #[test]
+    fn legacy_create_twitch_clip_true_migrates_to_both() {
+        let dir = temp_config_dir();
+        let path = AppConfig::config_path(&dir);
+        let json = serde_json::to_string(&AppConfig::default()).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        value.as_object_mut().unwrap().remove("clip_mode");
+        value["create_twitch_clip"] = serde_json::json!(true);
+        std::fs::write(&path, value.to_string()).unwrap();
+
+        assert_eq!(AppConfig::load(&path).unwrap().clip_mode, ClipMode::Both);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn legacy_create_twitch_clip_false_migrates_to_local_only() {
+        let dir = temp_config_dir();
+        let path = AppConfig::config_path(&dir);
+        let json = serde_json::to_string(&AppConfig::default()).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        value.as_object_mut().unwrap().remove("clip_mode");
+        value["create_twitch_clip"] = serde_json::json!(false);
+        std::fs::write(&path, value.to_string()).unwrap();
+
+        assert_eq!(AppConfig::load(&path).unwrap().clip_mode, ClipMode::LocalOnly);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn saved_config_uses_clip_mode_without_legacy_flag() {
+        let dir = temp_config_dir();
+        let path = AppConfig::config_path(&dir);
+        let mut config = AppConfig::default();
+        config.clip_mode = ClipMode::Both;
+        config.save(&path).unwrap();
+
+        let value: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(value["clip_mode"], serde_json::json!("both"));
+        assert!(value.get("create_twitch_clip").is_none());
+        assert_eq!(AppConfig::load(&path).unwrap().clip_mode, ClipMode::Both);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn clip_mode_restart_buffers_only_when_buffering_changes() {
+        let old = AppConfig::default();
+
+        let mut twitch_only = old.clone();
+        twitch_only.clip_mode = ClipMode::TwitchOnly;
+        assert!(needs_buffer_restart(&old, &twitch_only));
+        assert!(needs_buffer_restart(&twitch_only, &old));
+
+        let mut both = old.clone();
+        both.clip_mode = ClipMode::Both;
+        assert!(!needs_buffer_restart(&old, &both));
+
+        let mut twitch_to_both = twitch_only.clone();
+        twitch_to_both.clip_mode = ClipMode::Both;
+        assert!(needs_buffer_restart(&twitch_only, &twitch_to_both));
+    }
+
+    #[test]
+    fn mode_predicates_describe_local_and_official_saves() {
+        assert!(uses_local_buffer(ClipMode::LocalOnly));
+        assert!(uses_local_buffer(ClipMode::Both));
+        assert!(!uses_local_buffer(ClipMode::TwitchOnly));
+
+        assert!(!creates_official_clip(ClipMode::LocalOnly));
+        assert!(creates_official_clip(ClipMode::Both));
+        assert!(creates_official_clip(ClipMode::TwitchOnly));
     }
 }
