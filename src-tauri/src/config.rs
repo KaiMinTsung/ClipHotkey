@@ -223,6 +223,14 @@ pub fn creates_official_clip(mode: ClipMode) -> bool {
     matches!(mode, ClipMode::Both | ClipMode::TwitchOnly)
 }
 
+pub fn official_clip_failure_message(local_saved: bool, error: &str) -> String {
+    if local_saved {
+        format!("Official clip failed (local clip saved): {error}")
+    } else {
+        format!("Official clip failed: {error}")
+    }
+}
+
 /// Settings that only affect presentation or feedback must not tear down live
 /// ffmpeg capture sessions when they are saved.
 pub fn needs_buffer_restart(old: &AppConfig, new: &AppConfig) -> bool {
@@ -548,5 +556,17 @@ mod tests {
         assert!(!creates_official_clip(ClipMode::LocalOnly));
         assert!(creates_official_clip(ClipMode::Both));
         assert!(creates_official_clip(ClipMode::TwitchOnly));
+    }
+
+    #[test]
+    fn official_clip_failure_mentions_local_save_only_when_applicable() {
+        assert_eq!(
+            official_clip_failure_message(true, "boom"),
+            "Official clip failed (local clip saved): boom"
+        );
+        assert_eq!(
+            official_clip_failure_message(false, "boom"),
+            "Official clip failed: boom"
+        );
     }
 }

@@ -13,7 +13,7 @@ export const commands = {
   updateConfig: (config: AppConfig) => invoke<void>("update_config", { config }),
   testDependencies: () => invoke<DependencyStatus>("test_dependencies"),
   triggerClip: (channel: string, seconds: number) =>
-    invoke<ClipMeta>("trigger_clip", { channel, seconds }),
+    invoke<ClipMeta | null>("trigger_clip", { channel, seconds }),
   getStatus: () => invoke<Record<string, unknown>>("get_status"),
   listClips: () => invoke<ClipMeta[]>("list_clips"),
   renameClip: (path: string, newName: string) =>

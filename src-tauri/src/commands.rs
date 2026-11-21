@@ -1,5 +1,6 @@
 use crate::config::{
-    check_dependencies, find_conflicts, needs_buffer_restart, normalize_binding, AppConfig,
+    check_dependencies, creates_official_clip, find_conflicts, needs_buffer_restart,
+    normalize_binding, official_clip_failure_message, uses_local_buffer, AppConfig, ClipMode,
     DependencyStatus, HotkeyConfig,
 };
 use crate::error::AppError;
@@ -18,89 +19,109 @@ use serde::Serialize;
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_shell::ShellExt;
 
+/// Helix calls may take a few seconds, so they run off the hotkey thread and
+/// report through events. In `both` mode the local MP4 is already on disk when
+/// this runs, which changes the failure wording.
+fn spawn_official_clip(
+    app: &AppHandle,
+    dir: PathBuf,
+    client_id: Option<String>,
+    channel: String,
+    local_saved: bool,
+) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        match twitch::TwitchToken::load(&dir) {
+            Ok(Some(token))
+                if !token.is_expired()
+                    && client_id
+                        .as_deref()
+                        .map_or(true, |id| id == token.client_id) =>
+            {
+                match twitch::get_user_id(&channel, &token)
+                    .and_then(|id| twitch::create_clip(&id, &token))
+                {
+                    Ok(url) => emit(
+                        &handle,
+                        AppEvent::Info(format!("Official Twitch clip created: {url}")),
+                    ),
+                    Err(error) => emit(
+                        &handle,
+                        AppEvent::Error(official_clip_failure_message(
+                            local_saved,
+                            &error.to_string(),
+                        )),
+                    ),
+                }
+            }
+            Ok(_) => emit(
+                &handle,
+                AppEvent::Error(
+                    "Official clip skipped: sign in to Twitch with the configured Client ID first."
+                        .to_string(),
+                ),
+            ),
+            Err(error) => emit(
+                &handle,
+                AppEvent::Error(format!("Official clip skipped: {error}")),
+            ),
+        }
+    });
+}
+
 pub fn perform_clip(
     app: &AppHandle,
     channel: Option<String>,
     seconds: u32,
-) -> Result<ClipMeta, AppError> {
+) -> Result<Option<ClipMeta>, AppError> {
     let state = app.state::<AppState>();
-    let channel = channel
-        .or_else(|| {
-            state
-                .config
-                .lock()
-                .ok()
-                .and_then(|config| config.active_channel.clone())
+    let (mode, configured_client_id, notifications_enabled, sound_enabled, active_channel) = state
+        .config
+        .lock()
+        .map(|config| {
+            (
+                config.clip_mode,
+                config.twitch_client_id.clone(),
+                config.notifications,
+                config.sound,
+                config.active_channel.clone(),
+            )
         })
-        .ok_or(AppError::NoActiveBuffer)?;
+        .unwrap_or((ClipMode::LocalOnly, None, true, true, None));
 
-    let meta = {
-        let buffers = state.buffers.lock().map_err(|error| {
-            AppError::Other(format!("Buffer manager is unavailable: {error}"))
-        })?;
-        buffers.clip_last(&channel, seconds)?
+    let channel = channel.or(active_channel).ok_or_else(|| {
+        if uses_local_buffer(mode) {
+            AppError::NoActiveBuffer
+        } else {
+            AppError::Other("Select an active channel first.".to_string())
+        }
+    })?;
+
+    let saved = if uses_local_buffer(mode) {
+        let meta = {
+            let buffers = state.buffers.lock().map_err(|error| {
+                AppError::Other(format!("Buffer manager is unavailable: {error}"))
+            })?;
+            buffers.clip_last(&channel, seconds)?
+        };
+        emit(app, AppEvent::ClipSaved(meta.clone()));
+        notifications::on_clip_saved(app, &meta, notifications_enabled, sound_enabled);
+        Some(meta)
+    } else {
+        None
     };
 
-    emit(app, AppEvent::ClipSaved(meta.clone()));
-
-    let (notifications_enabled, sound_enabled) = state
-        .config
-        .lock()
-        .map(|config| (config.notifications, config.sound))
-        .unwrap_or((true, true));
-    notifications::on_clip_saved(app, &meta, notifications_enabled, sound_enabled);
-
-    // Official clips are strictly opt-in and best-effort: the local MP4 has
-    // already been written, so any Helix failure is only a warning.
-    let (wants_twitch_clip, configured_client_id) = state
-        .config
-        .lock()
-        .map(|config| (config.create_twitch_clip, config.twitch_client_id.clone()))
-        .unwrap_or((false, None));
-    if wants_twitch_clip {
-        // Helix calls may take a few seconds; the local MP4 is already saved,
-        // so run them off the hotkey thread and report through events.
-        let handle = app.clone();
-        let dir = state.app_data_dir.clone();
-        let twitch_channel = meta.channel.clone();
-        std::thread::spawn(move || {
-            match twitch::TwitchToken::load(&dir) {
-                Ok(Some(token))
-                    if !token.is_expired()
-                        && configured_client_id
-                            .as_deref()
-                            .map_or(true, |id| id == token.client_id) =>
-                {
-                    match twitch::get_user_id(&twitch_channel, &token)
-                        .and_then(|id| twitch::create_clip(&id, &token))
-                    {
-                        Ok(url) => emit(
-                            &handle,
-                            AppEvent::Info(format!("Official Twitch clip created: {url}")),
-                        ),
-                        Err(error) => emit(
-                            &handle,
-                            AppEvent::Error(format!(
-                                "Official clip failed (local clip saved): {error}"
-                            )),
-                        ),
-                    }
-                }
-                Ok(_) => emit(
-                    &handle,
-                    AppEvent::Error(
-                        "Official clip skipped: sign in to Twitch with the configured Client ID first."
-                            .to_string(),
-                    ),
-                ),
-                Err(error) => emit(
-                    &handle,
-                    AppEvent::Error(format!("Official clip skipped: {error}")),
-                ),
-            }
-        });
+    if creates_official_clip(mode) {
+        spawn_official_clip(
+            app,
+            state.app_data_dir.clone(),
+            configured_client_id,
+            channel,
+            uses_local_buffer(mode),
+        );
     }
-    Ok(meta)
+
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -347,7 +368,7 @@ pub fn trigger_clip(
     channel: Option<String>,
     seconds: u32,
     app: AppHandle,
-) -> Result<ClipMeta, AppError> {
+) -> Result<Option<ClipMeta>, AppError> {
     perform_clip(&app, channel, seconds)
 }
 
