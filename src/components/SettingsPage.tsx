@@ -354,6 +354,7 @@ export default function SettingsPage({
 
         <HotkeyEditor
           hotkeys={config.hotkeys}
+          clipMode={config.clip_mode}
           conflicts={conflicts}
           onBinding={onHotkeyBinding}
           onSeconds={onHotkeySeconds}

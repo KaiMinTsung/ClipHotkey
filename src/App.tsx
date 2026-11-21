@@ -176,6 +176,7 @@ export default function App() {
               />
               <HotkeyEditor
                 hotkeys={config.hotkeys}
+                clipMode={config.clip_mode}
                 conflicts={conflicts}
                 onBinding={setHotkeyBinding}
                 onSeconds={setHotkeySeconds}

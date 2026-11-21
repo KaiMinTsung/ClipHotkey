@@ -248,6 +248,15 @@ export function installDevMock() {
         case "trigger_clip": {
           const handlerId = listeners.get("cliphotkey://event");
           const handler = handlerId ? callbacks.get(handlerId) : undefined;
+          if (config.clip_mode === "twitch-only") {
+            const info: AppEventPayload = {
+              type: "info",
+              payload:
+                "Official Twitch clip created: https://www.twitch.tv/mock/clip/DevMockClip (dev mock).",
+            };
+            handler?.({ event: "cliphotkey://event", payload: info });
+            return Promise.resolve(null);
+          }
           const payload: AppEventPayload = {
             type: "clip-saved",
             payload: {

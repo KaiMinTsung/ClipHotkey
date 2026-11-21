@@ -83,9 +83,12 @@ export default function ChannelList({
           {enabledHotkeys.map((hotkey) => (
             <span className="hotkey-chip" key={hotkey.id}>
               <kbd>{hotkey.binding}</kbd>
-              <span>{hotkey.seconds}s</span>
+              {clipMode !== "twitch-only" && <span>{hotkey.seconds}s</span>}
             </span>
           ))}
+          {clipMode === "twitch-only" && (
+            <span className="clip-length-note">Twitch chooses clip length</span>
+          )}
         </div>
       )}
 

@@ -154,18 +154,26 @@ impl AppConfig {
             return Ok(Self::default());
         }
         let contents = std::fs::read_to_string(path)?;
-        let value: serde_json::Value = serde_json::from_str(&contents)
+        let mut value: serde_json::Value = serde_json::from_str(&contents)
             .map_err(|e| AppError::InvalidConfig(format!("config.json is malformed: {e}")))?;
+        // Parse the mode separately: an unrecognized value (e.g. from a future
+        // version or a hand-edited file) must not discard unrelated settings.
+        let raw_mode = value
+            .as_object_mut()
+            .and_then(|fields| fields.remove("clip_mode"));
         let mut config: Self = serde_json::from_value(value.clone())
             .map_err(|e| AppError::InvalidConfig(format!("config.json is malformed: {e}")))?;
-        // Configs written before clip modes existed only had the boolean.
-        if value.get("clip_mode").is_none() {
-            config.clip_mode = if value["create_twitch_clip"].as_bool().unwrap_or(false) {
-                ClipMode::Both
-            } else {
-                ClipMode::LocalOnly
-            };
-        }
+        config.clip_mode = raw_mode
+            .as_ref()
+            .and_then(|mode| serde_json::from_value::<ClipMode>(mode.clone()).ok())
+            .unwrap_or_else(|| {
+                // Configs written before clip modes existed only had the boolean.
+                if value["create_twitch_clip"].as_bool().unwrap_or(false) {
+                    ClipMode::Both
+                } else {
+                    ClipMode::LocalOnly
+                }
+            });
         config.validate()?;
         Ok(config)
     }
@@ -545,6 +553,22 @@ mod tests {
         let mut twitch_to_both = twitch_only.clone();
         twitch_to_both.clip_mode = ClipMode::Both;
         assert!(needs_buffer_restart(&twitch_only, &twitch_to_both));
+    }
+
+    #[test]
+    fn invalid_clip_mode_preserves_the_rest_of_the_config() {
+        let dir = temp_config_dir();
+        let path = AppConfig::config_path(&dir);
+        let json = serde_json::to_string(&AppConfig::default()).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        value["clip_mode"] = serde_json::json!("local_only");
+        value["active_channel"] = serde_json::json!("kept_channel");
+        std::fs::write(&path, value.to_string()).unwrap();
+
+        let loaded = AppConfig::load(&path).unwrap();
+        assert_eq!(loaded.clip_mode, ClipMode::LocalOnly);
+        assert_eq!(loaded.active_channel.as_deref(), Some("kept_channel"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

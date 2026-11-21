@@ -42,6 +42,7 @@ export default function TwitchLogin({
 
   const signedIn = Boolean(status?.signed_in && !status.expired);
   const needsReauth = Boolean(status?.signed_in && status.expired);
+  const isTwitchOnly = config.clip_mode === "twitch-only";
 
   return (
     <section className="settings-panel" aria-labelledby="twitch-heading">
@@ -49,7 +50,9 @@ export default function TwitchLogin({
         <div>
           <h2 id="twitch-heading">Official Twitch clips</h2>
           <p className="panel-subtitle">
-            Optional. Local MP4s always save without Twitch credentials.
+            {isTwitchOnly
+              ? "Official clips require Twitch sign-in."
+              : "Optional. Local MP4s always save without Twitch credentials."}
           </p>
         </div>
         <span className="twitch-badge" aria-hidden="true">

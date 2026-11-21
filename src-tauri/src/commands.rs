@@ -1,6 +1,6 @@
 use crate::config::{
     check_dependencies, creates_official_clip, find_conflicts, needs_buffer_restart,
-    normalize_binding, official_clip_failure_message, uses_local_buffer, AppConfig, ClipMode,
+    normalize_binding, official_clip_failure_message, uses_local_buffer, AppConfig,
     DependencyStatus, HotkeyConfig,
 };
 use crate::error::AppError;
@@ -87,7 +87,7 @@ pub fn perform_clip(
                 config.active_channel.clone(),
             )
         })
-        .unwrap_or((ClipMode::LocalOnly, None, true, true, None));
+        .map_err(|error| AppError::Other(format!("Settings are unavailable: {error}")))?;
 
     let channel = channel.or(active_channel).ok_or_else(|| {
         if uses_local_buffer(mode) {

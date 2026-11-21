@@ -1,9 +1,10 @@
-import type { HotkeyConfig } from "../types";
+import type { ClipMode, HotkeyConfig } from "../types";
 import { AlertIcon, PlusIcon, TrashIcon } from "./Icons";
 import KeyCaptureInput from "./KeyCaptureInput";
 
 interface HotkeyEditorProps {
   hotkeys: HotkeyConfig[];
+  clipMode?: ClipMode;
   conflicts: string[];
   onBinding: (id: string, binding: string) => void;
   onSeconds: (id: string, seconds: number) => void;
@@ -14,6 +15,7 @@ interface HotkeyEditorProps {
 
 export default function HotkeyEditor({
   hotkeys,
+  clipMode,
   conflicts,
   onBinding,
   onSeconds,
@@ -21,13 +23,16 @@ export default function HotkeyEditor({
   onAdd,
   onRemove,
 }: HotkeyEditorProps) {
+  const isTwitchOnly = clipMode === "twitch-only";
   return (
     <section className="settings-panel" aria-labelledby="hotkeys-heading">
       <div className="panel-head">
         <div>
           <h2 id="hotkeys-heading">Global hotkeys</h2>
           <p className="panel-subtitle">
-            Save the last N seconds while another window has focus.
+            {isTwitchOnly
+              ? "Hotkeys trigger an official clip; Twitch chooses its length."
+              : "Save the last N seconds while another window has focus."}
           </p>
         </div>
         <button type="button" className="ghost-button" onClick={onAdd}>
@@ -65,20 +70,24 @@ export default function HotkeyEditor({
                   label={`Rebind ${hotkey.binding || hotkey.id}`}
                 />
 
-                <label className="seconds-field">
-                  <input
-                    type="number"
-                    min={10}
-                    max={120}
-                    value={hotkey.seconds}
-                    onChange={(event) => {
-                      if (event.target.value === "") return;
-                      onSeconds(hotkey.id, Number(event.target.value));
-                    }}
-                    aria-label={`Clip length for ${hotkey.binding || hotkey.id}`}
-                  />
-                  <span>sec</span>
-                </label>
+                {isTwitchOnly ? (
+                  <span className="clip-length-note">Twitch picks length</span>
+                ) : (
+                  <label className="seconds-field">
+                    <input
+                      type="number"
+                      min={10}
+                      max={120}
+                      value={hotkey.seconds}
+                      onChange={(event) => {
+                        if (event.target.value === "") return;
+                        onSeconds(hotkey.id, Number(event.target.value));
+                      }}
+                      aria-label={`Clip length for ${hotkey.binding || hotkey.id}`}
+                    />
+                    <span>sec</span>
+                  </label>
+                )}
 
                 {hasConflict && (
                   <p className="conflict-warning">

@@ -421,6 +421,12 @@ button:active:not(:disabled) {
   color: var(--text);
 }
 
+.clip-length-note {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
 /* Empty state */
 
 .empty-state {
