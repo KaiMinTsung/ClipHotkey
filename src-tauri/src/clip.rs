@@ -30,7 +30,7 @@ pub fn clip_start_offset(durations: &[f64], seconds: u32) -> f64 {
 }
 
 fn segment_duration(path: &Path) -> f64 {
-    std::process::Command::new("ffprobe")
+    crate::process::command("ffprobe")
         .args([
             "-v",
             "error",
@@ -55,7 +55,7 @@ fn segment_duration(path: &Path) -> f64 {
 }
 
 fn run_ffmpeg(args: &[&str]) -> Result<(), AppError> {
-    let status = std::process::Command::new("ffmpeg")
+    let status = crate::process::command("ffmpeg")
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

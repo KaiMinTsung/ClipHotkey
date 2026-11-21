@@ -101,7 +101,7 @@ use crate::stream::resolve_stream_url;
 #[cfg(not(test))]
 use std::collections::HashMap;
 #[cfg(not(test))]
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 #[cfg(not(test))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(test))]
@@ -521,8 +521,8 @@ fn buffer_loop(
 
                 let pattern = segment_dir.join("%Y-%m-%d_%H-%m-%S.mp4");
                 let pattern = pattern.to_string_lossy().to_string();
-                let mut command = Command::new("ffmpeg");
-                command
+                let mut child_command = crate::process::command("ffmpeg");
+                child_command
                     .args([
                         "-hide_banner",
                         "-loglevel",
@@ -548,7 +548,7 @@ fn buffer_loop(
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
 
-                match command.spawn() {
+                match child_command.spawn() {
                     Ok(child) => {
                         if let Ok(mut guard) = child_handle.lock() {
                             *guard = Some(child);

@@ -2,6 +2,7 @@ pub mod buffer;
 pub mod clip;
 pub mod config;
 pub mod error;
+pub mod process;
 pub mod stream;
 pub mod twitch;
 

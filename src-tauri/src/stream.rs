@@ -1,6 +1,6 @@
 use crate::config::Quality;
 use crate::error::AppError;
-use std::process::Command;
+use crate::process::command;
 
 /// Resolve a Twitch stream's direct HLS URL with streamlink.
 /// A successful resolution also means the channel is currently live.
@@ -10,7 +10,7 @@ pub fn resolve_stream_url(
     streamlink_path: &str,
 ) -> Result<String, AppError> {
     let twitch_url = format!("https://www.twitch.tv/{channel}");
-    let output = Command::new(streamlink_path)
+    let output = command(streamlink_path)
         .args(["--stream-url", &twitch_url, quality.streamlink_quality()])
         .output()
         .map_err(|error| {

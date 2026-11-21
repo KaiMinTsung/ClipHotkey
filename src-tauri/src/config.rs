@@ -214,8 +214,8 @@ pub struct DependencyStatus {
 }
 
 fn executable_exists(command: &str) -> bool {
-    std::process::Command::new(command)
-        .arg("--version")
+    crate::process::command(command)
+        .args(crate::process::version_args(command))
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
