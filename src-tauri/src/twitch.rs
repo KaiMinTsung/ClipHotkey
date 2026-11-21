@@ -96,8 +96,13 @@ fn parse_user_id_response(json: &str) -> Result<String, AppError> {
 fn parse_create_clip_response(json: &str) -> Result<String, AppError> {
     let value: serde_json::Value = serde_json::from_str(json)
         .map_err(|error| AppError::Twitch(format!("Invalid Twitch clip response: {error}")))?;
-    value["data"][0]["url"]
+    let clip = &value["data"][0];
+    // Create Clip replies 202 with `id` and `edit_url`, not `url`; the public
+    // `url` only appears later via Get Clips. `edit_url` is already a usable
+    // twitch.tv/.../clip/... link, so surface it when `url` is absent.
+    clip["url"]
         .as_str()
+        .or_else(|| clip["edit_url"].as_str())
         .map(|url| url.to_string())
         .ok_or_else(|| AppError::Twitch("Twitch did not return a clip URL".to_string()))
 }
@@ -362,6 +367,16 @@ mod tests {
             parse_create_clip_response(r#"{"data":[]}"#),
             Err(crate::error::AppError::Twitch(_))
         ));
+    }
+
+    #[test]
+    fn create_clip_response_without_url_uses_edit_url() {
+        // Create Clip answers 202 with only `id` and `edit_url`.
+        let json = r#"{"data":[{"id":"InspiringSucculentKaleMcaT-GNl4Hdo1nnFD1Zqu","edit_url":"https://www.twitch.tv/derzko69/clip/InspiringSucculentKaleMcaT-GNl4Hdo1nnFD1Zqu"}]}"#;
+        assert_eq!(
+            parse_create_clip_response(json).unwrap(),
+            "https://www.twitch.tv/derzko69/clip/InspiringSucculentKaleMcaT-GNl4Hdo1nnFD1Zqu"
+        );
     }
 
     #[test]
