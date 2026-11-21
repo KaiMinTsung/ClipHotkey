@@ -1,4 +1,5 @@
 use chrono::{DateTime, Duration, Local};
+use crate::config::{uses_local_buffer, AppConfig};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::time::Duration as StdDuration;
@@ -95,7 +96,7 @@ use std::path::Path;
 #[cfg(not(test))]
 use crate::clip::{save_clip, ClipMeta};
 #[cfg(not(test))]
-use crate::config::{AppConfig, Quality};
+use crate::config::Quality;
 #[cfg(not(test))]
 use crate::error::AppError;
 #[cfg(not(test))]
@@ -156,6 +157,16 @@ pub fn clip_filename(channel: &str, now: DateTime<Local>) -> String {
         sanitize_channel(channel),
         now.format(TIMESTAMP_FORMAT)
     )
+}
+
+/// Channels whose capture should be running. Twitch-only mode does not use a
+/// local buffer, so none of the configured channels are started.
+pub fn wanted_channels(config: &AppConfig) -> Vec<String> {
+    if uses_local_buffer(config.clip_mode) {
+        config.channels.clone()
+    } else {
+        Vec::new()
+    }
 }
 
 pub fn prune_segments(
@@ -301,7 +312,7 @@ impl BufferManager {
     }
 
     pub fn sync_channels(&mut self, config: &AppConfig) {
-        let wanted: Vec<String> = config.channels.clone();
+        let wanted = wanted_channels(config);
         let existing: Vec<String> = self.channels.keys().cloned().collect();
         for channel in existing {
             if !wanted.contains(&channel) {
@@ -728,6 +739,7 @@ fn publish_status_struct(app: &AppHandle, status: ChannelStatus) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::ClipMode;
     use chrono::{Duration, Local, TimeZone};
 
     fn at(hour: u32, minute: u32, second: u32) -> DateTime<Local> {
@@ -853,5 +865,24 @@ mod tests {
             ..offline
         };
         assert!(can_clip(Some(&buffering)));
+    }
+
+    #[test]
+    fn twitch_only_mode_wants_no_buffered_channels() {
+        let mut config = AppConfig::default();
+        config.channels = vec!["alpha".to_string(), "beta".to_string()];
+        config.clip_mode = ClipMode::TwitchOnly;
+        assert!(wanted_channels(&config).is_empty());
+    }
+
+    #[test]
+    fn local_modes_want_every_configured_channel() {
+        let mut config = AppConfig::default();
+        config.channels = vec!["alpha".to_string(), "beta".to_string()];
+        let expected = config.channels.clone();
+
+        assert_eq!(wanted_channels(&config), expected);
+        config.clip_mode = ClipMode::Both;
+        assert_eq!(wanted_channels(&config), expected);
     }
 }
