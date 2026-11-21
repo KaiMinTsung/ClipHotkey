@@ -15,15 +15,19 @@ place by functional priority, and nothing decorative competing with the data.
   hotkey legend, live rows with buffer meters); a right rail stacks global
   hotkeys and recent clips. Stacks into one column below 900px viewports.
 - **Flat blocks divided by hairlines.** Sections are flat blocks separated by
-  1px hairline rules, not floating rounded cards with drop shadows or gradients.
-- **One energetic hue.** Signal orange `#ff5a1f` carries the primary action,
-  selection, and focus; status stays semantic (live red, buffer teal, warn
-  amber, ok green) and is always paired with a text label so no state is
-  communicated by color alone.
-- **Type is the hierarchy.** 13px/500 row labels, 11px muted secondary text,
-  tabular monospace for seconds and paths, 20px/650 page titles. No kickers,
-  eyebrow labels, section numbers, or marketing subtitles. Controls name their
-  action; errors name the problem and recovery.
+  1px translucent hairline rules, not floating rounded cards with drop shadows
+  or gradients. No card is ever nested inside another card.
+- **One rationed accent.** Signal orange `#ff5a1f` appears only where the UI
+  has something to say — the primary action, selection, focus, and active
+  state. Everything else is near-black, white, or a muted status hue.
+- **Type is the hierarchy.** Uppercase wide-tracked meta-labels (`0.14em`
+  letter-spacing) recur as section labels; 13px/500 row labels; 11px muted
+  secondary; tabular monospace for seconds and paths; 20px/650 page titles.
+  Single family (Segoe UI/system-ui) plus monospace for data — hierarchy from
+  scale and weight, never a second face. No kickers, eyebrow labels, section
+  numbers, or marketing subtitles.
+- **Density is the feature.** Compact rows, tight padding, a screen that fits
+  one more row of real data beats one with more air.
 
 ## Tokens
 
@@ -32,22 +36,23 @@ Dark (default) and light themes share semantic names under
 
 | Token | Dark | Light | Use |
 | --- | --- | --- | --- |
-| `--bg` | `#0e0f11` | `#f6f6f4` | window background |
-| `--surface` | `#16171a` | `#ffffff` | raised surfaces |
-| `--surface-2` | `#1e2024` | `#f0f0ee` | inputs, hover |
-| `--border` | `#26282d` | `#dbdbd7` | section dividers |
-| `--border-strong` | `#36393f` | `#c2c2bd` | control borders |
-| `--text` | `#eceef1` | `#16171a` | primary text |
-| `--text-2` | `#b0b6bf` | `#4c5158` | secondary text |
-| `--text-3` | `#878d96` | `#64696f` | muted labels |
-| `--accent` | `#ff5a1f` | `#e8490f` | primary action, selection, focus |
-| `--live` | `#ff5157` | `#d92c40` | live tally, error |
-| `--buffer` | `#34d3c0` | `#0f9e8b` | buffering, healthy progress |
-| `--warn` | `#f0a92c` | `#b06f06` | reconnecting, connecting |
-| `--ok` | `#3ddc97` | `#149e68` | success, saved |
+| `--bg` | `#0a0a0a` | `#fafafa` | window background |
+| `--surface` | `#111111` | `#ffffff` | raised surfaces |
+| `--surface-2` | `#1a1a1a` | `#f5f5f5` | inputs, hover |
+| `--border` | `rgba(255,255,255,0.06)` | `rgba(0,0,0,0.06)` | section dividers |
+| `--border-strong` | `rgba(255,255,255,0.12)` | `rgba(0,0,0,0.12)` | control borders |
+| `--border-active` | `rgba(249,115,22,0.4)` | `rgba(249,115,22,0.4)` | active/focus border |
+| `--text` | `#fafafa` | `#1a1a1a` | primary text |
+| `--text-2` | `#a1a1aa` | `#71717a` | secondary text |
+| `--text-3` | `#808088` | `#808088` | meta labels |
+| `--accent` | `#ff5a1f` | `#f97316` | primary action, selection, focus |
+| `--live` | `#ef4444` | `#dc2626` | live tally, error |
+| `--buffer` | `#22c55e` | `#059669` | buffering, healthy progress |
+| `--warn` | `#eab308` | `#d97706` | reconnecting, connecting |
+| `--ok` | `#22c55e` | `#16a34a` | success, saved |
 
-Radius: 6px blocks, 4px controls, 999px toggles/chips. Font: Segoe UI /
-system-ui for UI, `ui-monospace` + Cascadia Code for numbers and paths.
+Radius: 3px controls, 0px blocks. Font: Segoe UI / system-ui for UI,
+`ui-monospace` + Cascadia Code for numbers and paths.
 
 ## Surfaces
 
@@ -82,9 +87,9 @@ system-ui for UI, `ui-monospace` + Cascadia Code for numbers and paths.
 ## Craft floor
 
 Verified against the built result: contrast ≥4.5:1 body / ≥3:1 large text,
-shadows carry offset and soft blur only where used sparingly (none here by
-design), tight groups with generous section separation, body measure 65–75ch,
-display max 6rem, tracking floor -0.04em, hover/disabled/loading/error/empty
-states covered, selection/caret/scrollbars/focus rings themed, copy in the
-product's own language, and every brief requirement present and findable within
-seconds.
+flat surfaces with depth via 1px translucent borders and border-color lift on
+hover (no drop shadows), tight groups with generous section separation, body
+measure 65–75ch, display max 6rem, tracking floor -0.04em, hover/disabled/
+loading/error/empty states covered, selection/caret/scrollbars/focus rings
+themed, copy in the product's own language, and every brief requirement present
+and findable within seconds.
