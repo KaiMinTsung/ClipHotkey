@@ -57,6 +57,7 @@ export interface DependencyStatus {
   streamlink: boolean;
   ffmpeg_path: string;
   streamlink_path: string;
+  hints: string[];
 }
 
 export interface TwitchStatus {

@@ -16,7 +16,11 @@ export default function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   return (
     <div className="toast-stack" role="region" aria-label="Notifications">
       {toasts.map((toast) => (
-        <div key={toast.id} className={`toast toast-${toast.kind}`} role="status">
+        <div
+          key={toast.id}
+          className={`toast toast-${toast.kind}`}
+          role={toast.kind === "error" ? "alert" : "status"}
+        >
           <span className="toast-icon" aria-hidden="true">
             <ToastIcon kind={toast.kind} />
           </span>

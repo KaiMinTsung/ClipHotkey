@@ -81,6 +81,29 @@ button {
   flex-direction: column;
 }
 
+/* Missing-tool banner */
+
+.setup-banner {
+  padding: 14px 24px;
+  border-bottom: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  background: color-mix(in srgb, var(--warn) 12%, var(--panel));
+}
+
+.setup-banner strong {
+  display: block;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.setup-banner ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* Header */
 
 .app-header {

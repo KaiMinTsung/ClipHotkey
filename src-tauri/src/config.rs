@@ -209,6 +209,8 @@ pub struct DependencyStatus {
     pub streamlink: bool,
     pub ffmpeg_path: String,
     pub streamlink_path: String,
+    /// Human-readable install steps for every tool that is missing.
+    pub hints: Vec<String>,
 }
 
 fn executable_exists(command: &str) -> bool {
@@ -223,12 +225,34 @@ fn executable_exists(command: &str) -> bool {
 
 pub fn check_dependencies(streamlink_path: &str) -> DependencyStatus {
     let ffmpeg_path = "ffmpeg".to_string();
-    DependencyStatus {
+    let status = DependencyStatus {
         ffmpeg: executable_exists(&ffmpeg_path),
         streamlink: executable_exists(streamlink_path),
         ffmpeg_path,
         streamlink_path: streamlink_path.to_string(),
+        hints: Vec::new(),
+    };
+    // Always recompute so the helper cannot drift from the boolean fields.
+    let hints = dependency_hints(&status);
+    DependencyStatus { hints, ..status }
+}
+
+/// Install guidance for missing tools, in the order the user should fix them.
+pub fn dependency_hints(status: &DependencyStatus) -> Vec<String> {
+    let mut hints = Vec::new();
+    if !status.ffmpeg {
+        hints.push(
+            "Install ffmpeg from https://ffmpeg.org/download.html and add it to your PATH, then restart ClipHotkey."
+                .to_string(),
+        );
     }
+    if !status.streamlink {
+        hints.push(
+            "Install streamlink with 'pip install streamlink' (or your package manager) and restart ClipHotkey."
+                .to_string(),
+        );
+    }
+    hints
 }
 
 #[cfg(test)]
@@ -310,6 +334,28 @@ mod tests {
         hotkeys[1].enabled = false;
 
         assert!(find_conflicts(&hotkeys).is_empty());
+    }
+
+    #[test]
+    fn missing_tools_produce_actionable_install_hints() {
+        let status = DependencyStatus {
+            ffmpeg: false,
+            streamlink: false,
+            ffmpeg_path: "ffmpeg".to_string(),
+            streamlink_path: "streamlink".to_string(),
+            hints: Vec::new(),
+        };
+        let hints = dependency_hints(&status);
+        assert_eq!(hints.len(), 2);
+        assert!(hints[0].contains("ffmpeg.org"));
+        assert!(hints[1].contains("streamlink"));
+
+        let ready = DependencyStatus {
+            ffmpeg: true,
+            streamlink: true,
+            ..status
+        };
+        assert!(dependency_hints(&ready).is_empty());
     }
 
     #[test]

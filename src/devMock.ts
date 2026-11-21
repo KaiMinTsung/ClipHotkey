@@ -140,13 +140,22 @@ export function installDevMock() {
           return Promise.resolve(structuredClone(config));
         case "get_status":
           return Promise.resolve(structuredClone(mockStatuses));
-        case "test_dependencies":
+        case "test_dependencies": {
+          // Append ?missingdeps to preview the persistent setup banner.
+          const missing = new URLSearchParams(location.search).has("missingdeps");
           return Promise.resolve({
-            ffmpeg: true,
-            streamlink: true,
+            ffmpeg: !missing,
+            streamlink: !missing,
             ffmpeg_path: "ffmpeg",
             streamlink_path: "streamlink",
+            hints: missing
+              ? [
+                  "Install ffmpeg from https://ffmpeg.org/download.html and add it to your PATH, then restart ClipHotkey.",
+                  "Install streamlink with 'pip install streamlink' (or your package manager) and restart ClipHotkey.",
+                ]
+              : [],
           });
+        }
         case "update_config":
         case "update_settings":
           config = structuredClone(args.config as AppConfig);

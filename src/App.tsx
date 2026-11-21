@@ -62,13 +62,16 @@ export default function App() {
     dependencies?.ffmpeg && dependencies.streamlink,
   );
   const dependencyMessage = dependencies
-    ? [
-        dependencies.ffmpeg ? null : "ffmpeg is missing",
-        dependencies.streamlink ? null : "streamlink is missing",
-      ]
-        .filter(Boolean)
-        .join(", ")
+    ? dependencies.hints.length
+      ? dependencies.hints.join(" ")
+      : [
+          dependencies.ffmpeg ? null : "ffmpeg is missing",
+          dependencies.streamlink ? null : "streamlink is missing",
+        ]
+          .filter(Boolean)
+          .join(", ")
     : "Checking tools…";
+  const dependencyHints = dependencies?.hints ?? [];
 
   return (
     <div className="app-shell">
@@ -113,6 +116,17 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {dependencyHints.length > 0 && (
+        <div className="setup-banner" role="alert">
+          <strong>Setup needed before buffering can start</strong>
+          <ul>
+            {dependencyHints.map((hint) => (
+              <li key={hint}>{hint}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <main className="app-main">
         {loading ? (
