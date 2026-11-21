@@ -72,6 +72,7 @@ export default function App() {
           .join(", ")
     : "Checking tools…";
   const dependencyHints = dependencies?.hints ?? [];
+  const primaryHotkey = config?.hotkeys.find((hotkey) => hotkey.enabled)?.binding;
 
   return (
     <div className="app-shell">
@@ -93,8 +94,15 @@ export default function App() {
             <span className="state-dot" aria-hidden="true" />
             {dependenciesReady ? "Tools ready" : "Setup needed"}
           </span>
-          <button type="button" className="ghost-button" onClick={clipNow}>
+          <button
+            type="button"
+            className="primary-button clip-now"
+            onClick={clipNow}
+            title={primaryHotkey ? `Clip the active channel (${primaryHotkey})` : "Clip the active channel"}
+          >
+            <FilmIcon size={15} />
             Clip now
+            {primaryHotkey && <kbd className="clip-hint">{primaryHotkey}</kbd>}
           </button>
           <button
             type="button"

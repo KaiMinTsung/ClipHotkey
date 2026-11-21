@@ -111,6 +111,7 @@ export default function ChannelList({
               bufferSeconds > 0
                 ? Math.min(100, (status.buffered_seconds / bufferSeconds) * 100)
                 : 0;
+            const isFull = bufferSeconds > 0 && status.buffered_seconds >= bufferSeconds;
 
             return (
               <li
@@ -146,7 +147,7 @@ export default function ChannelList({
                 </div>
 
                 <div className="channel-buffer">
-                  <div className="buffer-numbers">
+                  <div className={`buffer-numbers${isFull ? " is-full" : ""}`}>
                     <span className="buffer-value">
                       {status.buffered_seconds}s
                     </span>

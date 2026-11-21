@@ -56,6 +56,17 @@ function ClipCard({
             <FilmIcon size={24} />
           </span>
         )}
+        <button
+          type="button"
+          className="clip-thumb-button"
+          onClick={() => onPlay(clip.path)}
+          aria-label={`Play ${clipName(clip)}`}
+          title="Play clip"
+        >
+          <span className="clip-play-badge" aria-hidden="true">
+            <PlayIcon size={18} />
+          </span>
+        </button>
         <span className="clip-duration">{clip.seconds}s</span>
       </div>
       <div className="clip-body">
