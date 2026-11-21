@@ -118,6 +118,11 @@ export function installDevMock() {
   const listeners = new Map<string, string>();
   let callbackId = 0;
   let config = mockConfig;
+  let twitchStatus = {
+    signed_in: false,
+    expired: false,
+    client_id: null as string | null,
+  };
 
   const internals = {
     transformCallback: (callback: Callback) => {
@@ -203,6 +208,25 @@ export function installDevMock() {
           return Promise.resolve();
         case "play_clip":
           return Promise.resolve();
+        case "twitch_status":
+          return Promise.resolve(structuredClone(twitchStatus));
+        case "twitch_logout":
+          twitchStatus = { signed_in: false, expired: false, client_id: config.twitch_client_id };
+          return Promise.resolve();
+        case "twitch_login": {
+          const clientId = String(args.clientId ?? "").trim();
+          if (!clientId) return Promise.reject(new Error("Enter a Client ID"));
+          config = { ...config, twitch_client_id: clientId };
+          twitchStatus = { signed_in: true, expired: false, client_id: clientId };
+          const handlerId = listeners.get("cliphotkey://event");
+          const handler = handlerId ? callbacks.get(handlerId) : undefined;
+          const payload: AppEventPayload = {
+            type: "twitch-login",
+            payload: { success: true, message: "Signed in to Twitch (dev mock)." },
+          };
+          handler?.({ event: "cliphotkey://event", payload });
+          return Promise.resolve();
+        }
         case "plugin:event|listen": {
           const id = args.handler as string;
           listeners.set(args.event as string, id);

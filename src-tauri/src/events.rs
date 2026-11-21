@@ -17,8 +17,18 @@ pub enum AppEvent {
     ClipSaved(ClipMeta),
     #[serde(rename = "error")]
     Error(String),
+    #[serde(rename = "info")]
+    Info(String),
     #[serde(rename = "open-settings")]
     OpenSettings,
+    #[serde(rename = "twitch-login")]
+    TwitchLogin(TwitchLoginResult),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TwitchLoginResult {
+    pub success: bool,
+    pub message: String,
 }
 
 pub fn emit(app: &AppHandle, event: AppEvent) {

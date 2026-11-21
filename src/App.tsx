@@ -19,6 +19,8 @@ export default function App() {
     loading,
     loadError,
     settingsRequest,
+    twitchStatus,
+    twitchLoginResult,
     updateSettings,
     addChannel,
     removeChannel,
@@ -34,6 +36,8 @@ export default function App() {
     deleteClip,
     openClipsFolder,
     playClip,
+    twitchLogin,
+    twitchLogout,
     dismissToast,
   } = useAppState();
 
@@ -129,6 +133,10 @@ export default function App() {
               onHotkeyEnabled={setHotkeyEnabled}
               onAddHotkey={addHotkey}
               onRemoveHotkey={removeHotkey}
+              twitchStatus={twitchStatus}
+              twitchLoginResult={twitchLoginResult}
+              onTwitchLogin={twitchLogin}
+              onTwitchLogout={twitchLogout}
               onBack={() => setView("dashboard")}
             />
           ) : (

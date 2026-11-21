@@ -1,8 +1,15 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import type { AppConfig, Quality, Theme } from "../types";
+import type {
+  AppConfig,
+  Quality,
+  Theme,
+  TwitchLoginResult,
+  TwitchStatus,
+} from "../types";
 import { AlertIcon, BackIcon, FolderIcon } from "./Icons";
 import HotkeyEditor from "./HotkeyEditor";
+import TwitchLogin from "./TwitchLogin";
 
 interface SettingsPageProps {
   config: AppConfig;
@@ -13,6 +20,10 @@ interface SettingsPageProps {
   onHotkeyEnabled: (id: string, enabled: boolean) => void;
   onAddHotkey: () => void;
   onRemoveHotkey: (id: string) => void;
+  twitchStatus: TwitchStatus | null;
+  twitchLoginResult: TwitchLoginResult | null;
+  onTwitchLogin: (clientId: string) => void;
+  onTwitchLogout: () => void;
   onBack: () => void;
 }
 
@@ -56,6 +67,10 @@ export default function SettingsPage({
   onHotkeyEnabled,
   onAddHotkey,
   onRemoveHotkey,
+  twitchStatus,
+  twitchLoginResult,
+  onTwitchLogin,
+  onTwitchLogout,
   onBack,
 }: SettingsPageProps) {
   const minimumBuffer = Math.max(
@@ -293,6 +308,15 @@ export default function SettingsPage({
             }
           />
         </section>
+
+        <TwitchLogin
+          config={config}
+          status={twitchStatus}
+          loginResult={twitchLoginResult}
+          onUpdate={onUpdate}
+          onLogin={onTwitchLogin}
+          onLogout={onTwitchLogout}
+        />
 
         <HotkeyEditor
           hotkeys={config.hotkeys}

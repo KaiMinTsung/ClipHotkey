@@ -35,7 +35,12 @@ window has focus.
 - Live detection uses streamlink URL resolution (no Twitch API credentials needed
   for monitoring); the resolved URL is reused by ffmpeg.
 - Official Twitch clips are opt-in and require a user-supplied Twitch Client ID
-  plus an OAuth implicit-flow login with `clips:edit`.
+  plus an OAuth implicit-flow login with `clips:edit`. The redirect URI
+  `http://localhost:3000` must be registered on the Twitch application; a local
+  listener caches the token (with any `expires_in` TTL) in the app-data directory
+  so sign-in survives a restart. Helix calls run off the hotkey thread and only
+  emit a warning: the local MP4 is always written first and never depends on
+  Twitch being reachable.
 - Clipping is segment-aligned: concat recent keyframe-aligned segments, then
   `ffmpeg -t N -c copy` for a fast, low-CPU cut. Overshoot is bounded by segment
   duration (2s) and documented.

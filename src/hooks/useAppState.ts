@@ -6,6 +6,8 @@ import type {
   ChannelStatus,
   ClipMeta,
   HotkeyConfig,
+  TwitchLoginResult,
+  TwitchStatus,
 } from "../types";
 import { useEvents } from "./useEvents";
 
@@ -27,6 +29,8 @@ export interface AppStateApi {
   loading: boolean;
   loadError: string | null;
   settingsRequest: number;
+  twitchStatus: TwitchStatus | null;
+  twitchLoginResult: TwitchLoginResult | null;
   updateSettings: (mutate: (config: AppConfig) => AppConfig) => void;
   addChannel: (raw: string) => boolean;
   removeChannel: (channel: string) => void;
@@ -42,6 +46,8 @@ export interface AppStateApi {
   deleteClip: (path: string) => void;
   openClipsFolder: () => void;
   playClip: (path: string) => void;
+  twitchLogin: (clientId: string) => void;
+  twitchLogout: () => void;
   dismissToast: (id: number) => void;
 }
 
@@ -61,6 +67,8 @@ export function useAppState(): AppStateApi {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [settingsRequest, setSettingsRequest] = useState(0);
+  const [twitchStatus, setTwitchStatus] = useState<TwitchStatus | null>(null);
+  const [twitchLoginResult, setTwitchLoginResult] = useState<TwitchLoginResult | null>(null);
 
   const configRef = useRef<AppConfig | null>(null);
   const hotkeyRequestId = useRef(0);
@@ -81,19 +89,31 @@ export function useAppState(): AppStateApi {
     setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
 
+  const refreshTwitchStatus = useCallback(async () => {
+    try {
+      setTwitchStatus(await invoke<TwitchStatus>("twitch_status"));
+    } catch {
+      setTwitchStatus({ signed_in: false, expired: false, client_id: null });
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     Promise.all([
       invoke<AppConfig>("get_config"),
       invoke<Record<string, ChannelStatus>>("get_status"),
       invoke<ClipMeta[]>("list_clips"),
+      invoke<TwitchStatus>("twitch_status").catch(
+        (): TwitchStatus => ({ signed_in: false, expired: false, client_id: null }),
+      ),
     ])
-      .then(([loadedConfig, loadedStatuses, loadedClips]) => {
+      .then(([loadedConfig, loadedStatuses, loadedClips, loadedTwitch]) => {
         if (cancelled) return;
         configRef.current = loadedConfig;
         setConfig(loadedConfig);
         setStatuses(loadedStatuses);
         setClips(loadedClips);
+        setTwitchStatus(loadedTwitch);
       })
       .catch((error: unknown) => {
         if (!cancelled) setLoadError(String(error));
@@ -143,12 +163,31 @@ export function useAppState(): AppStateApi {
         case "error":
           pushToast("error", "ClipHotkey", event.payload);
           break;
+        case "info":
+          pushToast("info", "ClipHotkey", event.payload);
+          break;
         case "open-settings":
           setSettingsRequest((count) => count + 1);
           break;
+        case "twitch-login":
+          setTwitchLoginResult(event.payload);
+          void refreshTwitchStatus();
+          if (event.payload.success) {
+            // The backend persisted the Client ID when sign-in started.
+            void invoke<AppConfig>("get_config").then((fresh) => {
+              configRef.current = fresh;
+              setConfig(fresh);
+            });
+          }
+          pushToast(
+            event.payload.success ? "success" : "error",
+            event.payload.success ? "Twitch connected" : "Twitch sign-in failed",
+            event.payload.message,
+          );
+          break;
       }
     },
-    [pushToast],
+    [pushToast, refreshTwitchStatus],
   );
 
   useEvents(handleEvent);
@@ -390,6 +429,23 @@ export function useAppState(): AppStateApi {
     [pushToast],
   );
 
+  const twitchLogin = useCallback(
+    (clientId: string) => {
+      invoke("twitch_login", { clientId }).catch((error: unknown) =>
+        pushToast("error", "Could not start Twitch sign-in", String(error)),
+      );
+    },
+    [pushToast],
+  );
+
+  const twitchLogout = useCallback(() => {
+    invoke("twitch_logout")
+      .then(() => refreshTwitchStatus())
+      .catch((error: unknown) =>
+        pushToast("error", "Could not sign out of Twitch", String(error)),
+      );
+  }, [pushToast, refreshTwitchStatus]);
+
   return {
     config,
     statuses,
@@ -399,6 +455,8 @@ export function useAppState(): AppStateApi {
     loading,
     loadError,
     settingsRequest,
+    twitchStatus,
+    twitchLoginResult,
     updateSettings,
     addChannel,
     removeChannel,
@@ -414,6 +472,8 @@ export function useAppState(): AppStateApi {
     deleteClip,
     openClipsFolder,
     playClip,
+    twitchLogin,
+    twitchLogout,
     dismissToast,
   };
 }

@@ -3,6 +3,7 @@ pub mod clip;
 pub mod config;
 pub mod error;
 pub mod stream;
+pub mod twitch;
 
 #[cfg(not(test))]
 pub mod commands;
@@ -136,6 +137,9 @@ pub fn run() {
             commands::delete_clip,
             commands::open_clips_folder,
             commands::play_clip,
+            commands::twitch_login,
+            commands::twitch_logout,
+            commands::twitch_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ClipHotkey");

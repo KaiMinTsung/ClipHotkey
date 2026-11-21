@@ -3,8 +3,9 @@ use crate::config::{
     DependencyStatus, HotkeyConfig,
 };
 use crate::error::AppError;
-use crate::events::{emit, AppEvent};
+use crate::events::{emit, AppEvent, TwitchLoginResult};
 use crate::notifications;
+use crate::twitch;
 use crate::{hotkeys, AppState};
 use std::collections::HashMap;
 use std::fs;
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::events::ChannelStatus;
 use crate::clip::{self, ClipMeta};
 use std::path::PathBuf;
+use serde::Serialize;
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_shell::ShellExt;
 
@@ -47,6 +49,57 @@ pub fn perform_clip(
         .map(|config| (config.notifications, config.sound))
         .unwrap_or((true, true));
     notifications::on_clip_saved(app, &meta, notifications_enabled, sound_enabled);
+
+    // Official clips are strictly opt-in and best-effort: the local MP4 has
+    // already been written, so any Helix failure is only a warning.
+    let (wants_twitch_clip, configured_client_id) = state
+        .config
+        .lock()
+        .map(|config| (config.create_twitch_clip, config.twitch_client_id.clone()))
+        .unwrap_or((false, None));
+    if wants_twitch_clip {
+        // Helix calls may take a few seconds; the local MP4 is already saved,
+        // so run them off the hotkey thread and report through events.
+        let handle = app.clone();
+        let dir = state.app_data_dir.clone();
+        let twitch_channel = meta.channel.clone();
+        std::thread::spawn(move || {
+            match twitch::TwitchToken::load(&dir) {
+                Ok(Some(token))
+                    if !token.is_expired()
+                        && configured_client_id
+                            .as_deref()
+                            .map_or(true, |id| id == token.client_id) =>
+                {
+                    match twitch::get_user_id(&twitch_channel, &token)
+                        .and_then(|id| twitch::create_clip(&id, &token))
+                    {
+                        Ok(url) => emit(
+                            &handle,
+                            AppEvent::Info(format!("Official Twitch clip created: {url}")),
+                        ),
+                        Err(error) => emit(
+                            &handle,
+                            AppEvent::Error(format!(
+                                "Official clip failed (local clip saved): {error}"
+                            )),
+                        ),
+                    }
+                }
+                Ok(_) => emit(
+                    &handle,
+                    AppEvent::Error(
+                        "Official clip skipped: sign in to Twitch with the configured Client ID first."
+                            .to_string(),
+                    ),
+                ),
+                Err(error) => emit(
+                    &handle,
+                    AppEvent::Error(format!("Official clip skipped: {error}")),
+                ),
+            }
+        });
+    }
     Ok(meta)
 }
 
@@ -380,4 +433,86 @@ pub fn play_clip(path: PathBuf, state: State<'_, AppState>, app: AppHandle) -> R
     app.shell()
         .open(path.to_string_lossy().to_string(), None)
         .map_err(|error| AppError::Other(format!("Could not play clip: {error}")))
+}
+
+/// Frontend-facing snapshot of the cached Twitch login.
+#[derive(Debug, Serialize)]
+pub struct TwitchStatus {
+    pub signed_in: bool,
+    pub expired: bool,
+    pub client_id: Option<String>,
+}
+
+/// Start the implicit OAuth flow. The command returns immediately; the local
+/// callback runs on a worker thread and reports the outcome through an event.
+#[tauri::command]
+pub fn twitch_login(
+    client_id: String,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let client_id = client_id.trim().to_string();
+    if client_id.is_empty() {
+        return Err(AppError::InvalidConfig(
+            "Enter your Twitch Client ID before signing in.".to_string(),
+        ));
+    }
+
+    // Persist the Client ID without touching capture settings or buffers.
+    {
+        let mut config = current_config(&state)?;
+        config.twitch_client_id = Some(client_id.clone());
+        config.save(&state.config_path)?;
+        let mut current = state
+            .config
+            .lock()
+            .map_err(|error| AppError::Other(format!("Settings are unavailable: {error}")))?;
+        *current = config;
+    }
+
+    let listener = twitch::bind_callback()?;
+    let url = twitch::build_authorize_url(&client_id, twitch::REDIRECT_PORT);
+    #[allow(deprecated)]
+    app.shell()
+        .open(url, None)
+        .map_err(|error| AppError::Other(format!("Could not open the Twitch sign-in page: {error}")))?;
+
+    let dir = state.app_data_dir.clone();
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let result = twitch::wait_for_callback(listener, &dir, &client_id);
+        let (success, message) = match result {
+            Ok(()) => (true, "Signed in to Twitch. Official clips are enabled.".to_string()),
+            Err(error) => (false, error.to_string()),
+        };
+        emit(
+            &handle,
+            AppEvent::TwitchLogin(TwitchLoginResult { success, message }),
+        );
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn twitch_logout(state: State<'_, AppState>) -> Result<(), AppError> {
+    twitch::TwitchToken::clear(&state.app_data_dir)
+}
+
+#[tauri::command]
+pub fn twitch_status(state: State<'_, AppState>) -> Result<TwitchStatus, AppError> {
+    let client_id = state
+        .config
+        .lock()
+        .map_err(|error| AppError::Other(format!("Settings are unavailable: {error}")))?
+        .twitch_client_id
+        .clone();
+    let token = twitch::TwitchToken::load(&state.app_data_dir)?;
+    let signed_in = token
+        .as_ref()
+        .is_some_and(|token| client_id.as_deref().map_or(true, |id| id == token.client_id));
+    Ok(TwitchStatus {
+        signed_in,
+        expired: token.is_some_and(|token| token.is_expired()),
+        client_id,
+    })
 }

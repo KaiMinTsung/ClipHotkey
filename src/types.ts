@@ -59,9 +59,22 @@ export interface DependencyStatus {
   streamlink_path: string;
 }
 
+export interface TwitchStatus {
+  signed_in: boolean;
+  expired: boolean;
+  client_id: string | null;
+}
+
+export interface TwitchLoginResult {
+  success: boolean;
+  message: string;
+}
+
 export type AppEventPayload =
   | { type: "channel-status"; payload: ChannelStatus }
   | { type: "buffer-status"; payload: ChannelStatus }
   | { type: "clip-saved"; payload: ClipMeta }
   | { type: "error"; payload: string }
-  | { type: "open-settings"; payload: null };
+  | { type: "info"; payload: string }
+  | { type: "open-settings"; payload: null }
+  | { type: "twitch-login"; payload: TwitchLoginResult };
