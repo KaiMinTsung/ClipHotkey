@@ -44,6 +44,10 @@ pub fn capture_outcome(cancelled: bool, paused: bool, child_running: bool) -> Ca
     }
 }
 
+/// Timestamp used for buffer segment and saved clip filenames. `%M` is the
+/// minute; `%m` would be the month and makes buffered time unparseable.
+pub const TIMESTAMP_FORMAT: &str = "%Y-%m-%d_%H-%M-%S";
+
 /// Status to publish when a capture attempt ends. A real ffmpeg exit means the
 /// stream dropped; a pause or shutdown must not be reported as a stream drop.
 pub fn status_after_capture_outcome(
@@ -150,7 +154,7 @@ pub fn clip_filename(channel: &str, now: DateTime<Local>) -> String {
     format!(
         "{}_{}.mp4",
         sanitize_channel(channel),
-        now.format("%Y-%m-%d_%H-%m-%S")
+        now.format(TIMESTAMP_FORMAT)
     )
 }
 
@@ -215,7 +219,7 @@ fn scan_segments(dir: &Path) -> Vec<Segment> {
             Some(stem) => stem,
             None => continue,
         };
-        if let Ok(naive) = NaiveDateTime::parse_from_str(stem, "%Y-%m-%d_%H-%m-%S") {
+        if let Ok(naive) = NaiveDateTime::parse_from_str(stem, TIMESTAMP_FORMAT) {
             if let Some(start) = Local.from_local_datetime(&naive).single() {
                 segments.push(Segment { path, start });
             }
@@ -519,7 +523,7 @@ fn buffer_loop(
                     continue;
                 }
 
-                let pattern = segment_dir.join("%Y-%m-%d_%H-%m-%S.mp4");
+                let pattern = segment_dir.join(format!("{TIMESTAMP_FORMAT}.mp4"));
                 let pattern = pattern.to_string_lossy().to_string();
                 let mut child_command = crate::process::command("ffmpeg");
                 child_command
@@ -769,13 +773,33 @@ mod tests {
     #[test]
     fn clip_filename_uses_channel_date_time_mp4() {
         let now = Local::now();
-        let timestamp = now.format("%Y-%m-%d_%H-%m-%S");
+        let timestamp = now.format(TIMESTAMP_FORMAT);
 
         assert_eq!(clip_filename("foo", now), format!("foo_{timestamp}.mp4"));
         assert_eq!(
             clip_filename("Some/Channel", now),
             format!("some_channel_{timestamp}.mp4")
         );
+    }
+
+    #[test]
+    fn filename_timestamp_uses_minutes_not_month() {
+        let now = at(13, 18, 53);
+
+        assert_eq!(
+            clip_filename("foo", now),
+            "foo_2026-11-20_13-18-53.mp4".to_string()
+        );
+    }
+
+    #[test]
+    fn segment_filenames_parse_with_minutes() {
+        let name = at(13, 18, 50).format(TIMESTAMP_FORMAT).to_string();
+
+        let parsed = chrono::NaiveDateTime::parse_from_str(&name, TIMESTAMP_FORMAT)
+            .expect("segment names must be parseable by scan_segments");
+
+        assert_eq!(parsed.format(TIMESTAMP_FORMAT).to_string(), name);
     }
 
     #[test]
