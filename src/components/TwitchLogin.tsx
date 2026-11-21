@@ -46,7 +46,8 @@ export default function TwitchLogin({
   return (
     <section className="settings-panel" aria-labelledby="twitch-heading">
       <div className="block-head">
-        <h2 id="twitch-heading">Twitch sign-in</h2>
+        <span className="meta-label">Twitch sign-in</span>
+        <h2 id="twitch-heading">Official clips</h2>
       </div>
 
       <div className="setting-row setting-stack">

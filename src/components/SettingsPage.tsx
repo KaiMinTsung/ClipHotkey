@@ -147,6 +147,7 @@ export default function SettingsPage({
       <div className="panel-stack">
         <section className="settings-panel" aria-labelledby="appearance-heading">
           <div className="block-head">
+            <span className="meta-label">Appearance</span>
             <h2 id="appearance-heading">Theme</h2>
           </div>
           <div className="setting-row">
@@ -173,7 +174,8 @@ export default function SettingsPage({
 
         <section className="settings-panel" aria-labelledby="clipping-heading">
           <div className="block-head">
-            <h2 id="clipping-heading">Clips &amp; buffer</h2>
+            <span className="meta-label">Clips &amp; buffer</span>
+            <h2 id="clipping-heading">Clip mode &amp; retention</h2>
           </div>
 
           <div className="setting-row setting-stack">
@@ -274,7 +276,8 @@ export default function SettingsPage({
 
         <section className="settings-panel" aria-labelledby="feedback-heading">
           <div className="block-head">
-            <h2 id="feedback-heading">Feedback</h2>
+            <span className="meta-label">Feedback</span>
+            <h2 id="feedback-heading">Save confirmation</h2>
           </div>
           <Toggle
             label="Desktop notification"
@@ -294,7 +297,8 @@ export default function SettingsPage({
 
         <section className="settings-panel" aria-labelledby="system-heading">
           <div className="block-head">
-            <h2 id="system-heading">System</h2>
+            <span className="meta-label">System</span>
+            <h2 id="system-heading">Desktop integration</h2>
           </div>
           <Toggle
             label="Start with system"

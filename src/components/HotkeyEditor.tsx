@@ -27,6 +27,7 @@ export default function HotkeyEditor({
   return (
     <section className="block" aria-labelledby="hotkeys-heading">
       <div className="block-head">
+        <span className="meta-label">Global hotkeys</span>
         <h2 id="hotkeys-heading">Hotkeys</h2>
         <button type="button" className="ghost-button" onClick={onAdd}>
           <PlusIcon size={14} />
