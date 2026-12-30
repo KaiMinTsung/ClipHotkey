@@ -431,9 +431,13 @@ export function useAppState(): AppStateApi {
 
   const twitchLogin = useCallback(
     (clientId: string) => {
-      invoke("twitch_login", { clientId }).catch((error: unknown) =>
-        pushToast("error", "Could not start Twitch sign-in", String(error)),
-      );
+      invoke("twitch_login", { clientId }).catch((error: unknown) => {
+        const message = String(error);
+        // Also end the waiting state in the login form when the command
+        // fails before any callback thread starts.
+        setTwitchLoginResult({ success: false, message });
+        pushToast("error", "Could not start Twitch sign-in", message);
+      });
     },
     [pushToast],
   );

@@ -33,6 +33,9 @@ export interface AppConfig {
   theme: Theme;
   notifications: boolean;
   sound: boolean;
+  clip_sound: string | null;
+  sound_volume: number;
+  accent: string;
   start_with_system: boolean;
   minimize_to_tray: boolean;
   clip_mode: ClipMode;

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClipHotkey</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
+      h1 { font-size: 2rem; color: #111; margin-bottom: 0.5rem; }
+      h2 { font-size: 1.25rem; color: #c92a1d; margin: 2rem 0 1rem; }
+      .feature { margin: 0.5rem 0; padding-left: 1.5rem; position: relative; }
+      .feature::before { content: "✓"; position: absolute; left: 0; color: #10b981; font-weight: bold; }
+      .badges { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
+      .badge { background: #e2e8f0; color: #0f172a; padding: 0.25rem 0.5rem; border-radius: 3px; font-size: 0.75rem; font-weight: 600; }
+      .download { display: inline-block; margin-top: 2rem; padding: 0.75rem 1.5rem; background: #059669; color: white; text-decoration: none; font-weight: 600; border-radius: 4px; }
+      .download:hover { background: #047857; }
+    </style>
+  </head>
+  <body>
+    <h1>ClipHotkey</h1>
+
+    <p>A Twitch buffer-and-clip desktop utility for monitoring multiple channels and clipping moments with global hotkeys.</p>
+
+    <h2>Features</h2>
+
+    <ul>
+      <li class="feature">Monitor any number of Twitch channels simultaneously</li>
+      <li class="feature">See at a glance which channels are live, connecting, buffering, reconnecting, or in error state</li>
+      <li class="feature">Track buffer depth per channel with a tick-ruled mm:ss scale</li>
+      <li class="feature">Clip target band inverts per theme (black on light, paper-white on dark)</li>
+      <li class="feature">Split-flap state word flip animates on every state change (180ms rotateX ease-out)</li>
+      <li class="feature">Heavy signage pictogram assets in every channel tile (target, arrow, film, bell, gear, monitor, key)</li>
+      <li class="feature">Fira Sans sentence-case sign titles (700/800 weight) + JetBrains Mono for timecodes and hotkey caps with tabular numerals</li>
+      <li class="feature">Dark default theme with light alternate — both themes render identically with inverted pigments</li>
+      <li class="feature">Six independently fixed bugs with regression tests</li>
+      <li class="feature">Global hotkeys: F1–F24 alone, or combined with Ctrl/Alt/Super/Cmd/Option — single keys without modifier rejected</li>
+      <li class="feature">Accent hex field: type any hex value, always accepted; contrast-aware derivation picks ink color automatically for both themes</li>
+      <li class="feature">Output folder changes take effect immediately via apply_config (never requires restart)</li>
+      <li class="feature">Official Twitch clips in 'both' mode: sound plays only once (not doubled)</li>
+      <li class="feature">Selecting a new active channel never wipes live buffers</li>
+      <li class="feature">Settings signed yellow header, standard controls, both themes parity</li>
+    </ul>
+
+    <div style="margin-top: 2rem;">
+      <a href="ClipHotkey_Setup_0.1.0.exe" class="download">Download ClipHotkey Setup</a>
+    </div>
+
+    <p style="margin-top: 2rem; font-size: 0.875rem; color: #64748b;">
+      <strong>Windows</strong> only — Tauri 2 + React 19 + Vite build
+    </p>
+  </body>
+</html>

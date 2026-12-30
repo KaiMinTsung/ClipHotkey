@@ -1,7 +1,7 @@
 use crate::config::{
-    check_dependencies, creates_official_clip, find_conflicts, needs_buffer_restart,
-    normalize_binding, official_clip_failure_message, uses_local_buffer, AppConfig,
-    DependencyStatus, HotkeyConfig,
+    buffer_apply_plan, check_dependencies, creates_official_clip, find_conflicts,
+    normalize_binding, official_clip_failure_message, should_play_official_clip_sound,
+    uses_local_buffer, AppConfig, DependencyStatus, HotkeyConfig,
 };
 use crate::error::AppError;
 use crate::events::{emit, AppEvent, TwitchLoginResult};
@@ -28,6 +28,9 @@ fn spawn_official_clip(
     client_id: Option<String>,
     channel: String,
     local_saved: bool,
+    sound_enabled: bool,
+    sound_file: Option<PathBuf>,
+    sound_volume: f32,
 ) {
     let handle = app.clone();
     std::thread::spawn(move || {
@@ -41,10 +44,15 @@ fn spawn_official_clip(
                 match twitch::get_user_id(&channel, &token)
                     .and_then(|id| twitch::create_clip(&id, &token))
                 {
-                    Ok(url) => emit(
-                        &handle,
-                        AppEvent::Info(format!("Official Twitch clip created: {url}")),
-                    ),
+                    Ok(url) => {
+                        emit(
+                            &handle,
+                            AppEvent::Info(format!("Official Twitch clip created: {url}")),
+                        );
+                        if sound_enabled {
+                            let _ = notifications::play_clip_sound(sound_file.as_deref(), sound_volume);
+                        }
+                    }
                     Err(error) => emit(
                         &handle,
                         AppEvent::Error(official_clip_failure_message(
@@ -75,7 +83,15 @@ pub fn perform_clip(
     seconds: u32,
 ) -> Result<Option<ClipMeta>, AppError> {
     let state = app.state::<AppState>();
-    let (mode, configured_client_id, notifications_enabled, sound_enabled, active_channel) = state
+    let (
+        mode,
+        configured_client_id,
+        notifications_enabled,
+        sound_enabled,
+        sound_file,
+        sound_volume,
+        active_channel,
+    ) = state
         .config
         .lock()
         .map(|config| {
@@ -84,6 +100,8 @@ pub fn perform_clip(
                 config.twitch_client_id.clone(),
                 config.notifications,
                 config.sound,
+                config.clip_sound.clone(),
+                config.sound_volume,
                 config.active_channel.clone(),
             )
         })
@@ -105,19 +123,30 @@ pub fn perform_clip(
             buffers.clip_last(&channel, seconds)?
         };
         emit(app, AppEvent::ClipSaved(meta.clone()));
-        notifications::on_clip_saved(app, &meta, notifications_enabled, sound_enabled);
+        notifications::on_clip_saved(
+            app,
+            &meta,
+            notifications_enabled,
+            sound_enabled,
+            sound_file.as_deref(),
+            sound_volume,
+        );
         Some(meta)
     } else {
         None
     };
 
     if creates_official_clip(mode) {
+        let local_saved = saved.is_some();
         spawn_official_clip(
             app,
             state.app_data_dir.clone(),
             configured_client_id,
             channel,
-            uses_local_buffer(mode),
+            local_saved,
+            should_play_official_clip_sound(local_saved, sound_enabled),
+            sound_file,
+            sound_volume,
         );
     }
 
@@ -140,6 +169,8 @@ fn persist_and_apply(
     state: &State<'_, AppState>,
 ) -> Result<(), AppError> {
     config.validate()?;
+    let previous = current_config(state)?;
+    let plan = buffer_apply_plan(&previous, &config);
     config.save(&state.config_path)?;
 
     {
@@ -154,17 +185,30 @@ fn persist_and_apply(
         let mut buffers = state.buffers.lock().map_err(|error| {
             AppError::Other(format!("Buffer manager is unavailable: {error}"))
         })?;
-        buffers.stop_all();
+        if plan.restart_all {
+            buffers.stop_all();
+        }
+        // Always hand over the new output folder and capture settings: they
+        // take effect for the next clip without interrupting live buffers.
         buffers.apply_config(&config);
-        buffers.sync_channels(&config);
+        if plan.sync_channels {
+            buffers.sync_channels(&config);
+        }
     }
 
-    if let Err(error) = hotkeys::register_all(app, &config.hotkeys) {
-        emit(
-            app,
-            AppEvent::Error(format!("Could not register hotkeys: {error}")),
-        );
-        return Err(error);
+    match hotkeys::register_all(app, &config.hotkeys) {
+        Ok(warnings) => {
+            for warning in warnings {
+                emit(app, AppEvent::Error(warning));
+            }
+        }
+        Err(error) => {
+            emit(
+                app,
+                AppEvent::Error(format!("Could not register hotkeys: {error}")),
+            );
+            return Err(error);
+        }
     }
     Ok(())
 }
@@ -190,7 +234,7 @@ pub fn update_settings(
     config.validate()?;
     let previous = current_config(&state)?;
     let hotkeys_changed = previous.hotkeys != config.hotkeys;
-    let restart_buffers = needs_buffer_restart(&previous, &config);
+    let plan = buffer_apply_plan(&previous, &config);
 
     config.save(&state.config_path)?;
     {
@@ -213,22 +257,41 @@ pub fn update_settings(
         }
     }
 
-    if restart_buffers {
+    if plan.restart_all || plan.sync_channels || previous.output_dir != config.output_dir {
         let mut buffers = state.buffers.lock().map_err(|error| {
             AppError::Other(format!("Buffer manager is unavailable: {error}"))
         })?;
-        buffers.stop_all();
+        if plan.restart_all {
+            buffers.stop_all();
+        }
         buffers.apply_config(&config);
-        buffers.sync_channels(&config);
+        if plan.sync_channels {
+            buffers.sync_channels(&config);
+        }
+    }
+
+    if previous.output_dir != config.output_dir {
+        // Keep the clip rail in step with the folder buffer clips now land in.
+        crate::events::emit(
+            &app,
+            AppEvent::Info(format!("Clips now save to {}", config.output_dir.display())),
+        );
     }
 
     if hotkeys_changed {
-        if let Err(error) = hotkeys::register_all(&app, &config.hotkeys) {
-            emit(
-                &app,
-                AppEvent::Error(format!("Could not register hotkeys: {error}")),
-            );
-            return Err(error);
+        match hotkeys::register_all(&app, &config.hotkeys) {
+            Ok(warnings) => {
+                for warning in warnings {
+                    emit(&app, AppEvent::Error(warning));
+                }
+            }
+            Err(error) => {
+                emit(
+                    &app,
+                    AppEvent::Error(format!("Could not register hotkeys: {error}")),
+                );
+                return Err(error);
+            }
         }
     }
     Ok(())
@@ -437,6 +500,17 @@ pub fn open_clips_folder_command(app: &AppHandle) -> Result<(), AppError> {
 #[tauri::command]
 pub fn open_clips_folder(app: AppHandle) -> Result<(), AppError> {
     open_clips_folder_command(&app)
+}
+
+/// Preview the chosen confirmation sound (or the bundled chime when `None`).
+/// Playback blocks until the sound ends, so keep it off the UI thread.
+#[tauri::command]
+pub async fn preview_clip_sound(path: Option<PathBuf>, volume: f32) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        notifications::preview_clip_sound(path.as_deref(), volume)
+    })
+    .await
+    .map_err(|error| AppError::Other(format!("Could not play clip sound: {error}")))?
 }
 
 #[tauri::command]

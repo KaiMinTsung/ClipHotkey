@@ -2,9 +2,10 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { clipName, type ClipMeta } from "../types";
 import {
+  ArrowRightIcon,
   CheckIcon,
+  ClockIcon,
   CloseIcon,
-  FilmIcon,
   FolderIcon,
   PencilIcon,
   PlayIcon,
@@ -52,8 +53,8 @@ function ClipCard({
         {clip.thumbnail ? (
           <img src={convertFileSrc(clip.thumbnail)} alt="" loading="lazy" />
         ) : (
-          <span className="clip-thumb-empty" aria-hidden="true">
-            <FilmIcon size={24} />
+          <span className="clip-thumb-fallback" aria-hidden="true">
+            <span>{clip.channel.slice(0, 1).toUpperCase()}</span>
           </span>
         )}
         <button
@@ -64,7 +65,7 @@ function ClipCard({
           title="Play clip"
         >
           <span className="clip-play-badge" aria-hidden="true">
-            <PlayIcon size={18} />
+            <PlayIcon size={15} />
           </span>
         </button>
         <span className="clip-duration">{clip.seconds}s</span>
@@ -123,7 +124,7 @@ function ClipCard({
             </button>
             <button
               type="button"
-              className="ghost-button"
+              className="ghost-button small"
               onClick={() => setConfirming(false)}
             >
               Cancel
@@ -138,7 +139,7 @@ function ClipCard({
               aria-label={`Play ${clipName(clip)}`}
               title="Play"
             >
-              <PlayIcon size={14} />
+              <PlayIcon size={13} />
             </button>
             <button
               type="button"
@@ -150,7 +151,7 @@ function ClipCard({
               aria-label={`Rename ${clipName(clip)}`}
               title="Rename"
             >
-              <PencilIcon size={14} />
+              <PencilIcon size={13} />
             </button>
             <button
               type="button"
@@ -159,7 +160,7 @@ function ClipCard({
               aria-label={`Delete ${clipName(clip)}`}
               title="Delete"
             >
-              <TrashIcon size={14} />
+              <TrashIcon size={13} />
             </button>
           </div>
         )}
@@ -176,10 +177,13 @@ export default function RecentClips({
   onDelete,
 }: RecentClipsProps) {
   return (
-    <section className="block" aria-labelledby="clips-heading">
-      <div className="block-head">
-        <h2 id="clips-heading">Recent clips</h2>
-        <button type="button" className="ghost-button" onClick={onOpenFolder}>
+    <section className="panel clips-panel" aria-labelledby="clips-heading">
+      <div className="panel-head">
+        <h2 id="clips-heading" className="panel-title">
+          Recent clips
+        </h2>
+        <span className="panel-meta">{clips.length} saved</span>
+        <button type="button" className="ghost-button small panel-action" onClick={onOpenFolder}>
           <FolderIcon size={14} />
           Open folder
         </button>
@@ -187,22 +191,37 @@ export default function RecentClips({
 
       {clips.length === 0 ? (
         <div className="empty-clips">
-          <FilmIcon size={22} />
-          <strong>No clips yet</strong>
-          <span>Buffer a live channel, then press a hotkey.</span>
+          <span className="empty-clips-mark" aria-hidden="true">
+            <ClockIcon size={18} />
+          </span>
+          <div>
+            <strong>No clips yet</strong>
+            <span>Buffer a live channel, then press a hotkey.</span>
+          </div>
         </div>
       ) : (
-        <div className="clip-grid">
-          {clips.map((clip) => (
-            <ClipCard
-              key={clip.path}
-              clip={clip}
-              onPlay={onPlay}
-              onRename={onRename}
-              onDelete={onDelete}
-            />
-          ))}
-        </div>
+        <>
+          <div className="clip-scroll">
+            <div className="clip-list">
+              {clips.map((clip) => (
+                <ClipCard
+                  key={clip.path}
+                  clip={clip}
+                  onPlay={onPlay}
+                  onRename={onRename}
+                  onDelete={onDelete}
+                />
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="clips-foot"
+            onClick={onOpenFolder}
+          >
+            Open clips folder <ArrowRightIcon size={14} />
+          </button>
+        </>
       )}
     </section>
   );

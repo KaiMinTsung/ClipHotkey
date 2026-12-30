@@ -1,95 +1,88 @@
 # Design — ClipHotkey
 
-## World
+<!-- impeccable:design-map -->
+<!-- SEED: established with the user before implementation; re-run /impeccable document once there's code to capture the actual tokens and components. -->
 
-A **broadcast control surface**, not a card deck or marketing site. ClipHotkey
-is an operate-mode desktop utility: the user scans several Twitch channels at
-once, needs to know instantly which are live and how much buffer each holds,
-and must trust that a global hotkey clips the selected channel. Precision and
-restraint are the ambition — status before decoration, every panel earning its
-place by functional priority, and nothing decorative competing with the data.
+## Colors
 
-## Composition
-
-- **Primary + rail.** Monitored channels fill the wide left column (add field,
-  hotkey legend, live rows with buffer meters); a right rail stacks global
-  hotkeys and recent clips. Stacks into one column below 900px viewports.
-- **Flat blocks divided by hairlines.** Sections are flat blocks separated by
-  1px translucent hairline rules, not floating rounded cards with drop shadows
-  or gradients. No card is ever nested inside another card.
-- **One rationed accent.** Signal orange `#ff5a1f` appears only where the UI
-  has something to say — the primary action, selection, focus, and active
-  state. Everything else is near-black, white, or a muted status hue.
-- **Type is the hierarchy.** Uppercase wide-tracked meta-labels (`0.14em`
-  letter-spacing) recur as section labels; 13px/500 row labels; 11px muted
-  secondary; tabular monospace for seconds and paths; 20px/650 page titles.
-  Single family (Segoe UI/system-ui) plus monospace for data — hierarchy from
-  scale and weight, never a second face. No kickers, eyebrow labels, section
-  numbers, or marketing subtitles.
-- **Density is the feature.** Compact rows, tight padding, a screen that fits
-  one more row of real data beats one with more air.
-
-## Tokens
-
-Dark (default) and light themes share semantic names under
-`[data-theme="dark"|"light"]`.
+Dark is the default; both themes share semantic names under `[data-theme="dark"|"light"]`.
 
 | Token | Dark | Light | Use |
 | --- | --- | --- | --- |
-| `--bg` | `#0a0a0a` | `#fafafa` | window background |
-| `--surface` | `#111111` | `#ffffff` | raised surfaces |
-| `--surface-2` | `#1a1a1a` | `#f5f5f5` | inputs, hover |
-| `--border` | `rgba(255,255,255,0.06)` | `rgba(0,0,0,0.06)` | section dividers |
-| `--border-strong` | `rgba(255,255,255,0.12)` | `rgba(0,0,0,0.12)` | control borders |
-| `--border-active` | `rgba(249,115,22,0.4)` | `rgba(249,115,22,0.4)` | active/focus border |
-| `--text` | `#fafafa` | `#1a1a1a` | primary text |
-| `--text-2` | `#a1a1aa` | `#71717a` | secondary text |
-| `--text-3` | `#808088` | `#808088` | meta labels |
-| `--accent` | `#ff5a1f` | `#f97316` | primary action, selection, focus |
-| `--live` | `#ef4444` | `#dc2626` | live tally, error |
-| `--buffer` | `#22c55e` | `#059669` | buffering, healthy progress |
-| `--warn` | `#eab308` | `#d97706` | reconnecting, connecting |
-| `--ok` | `#22c55e` | `#16a34a` | success, saved |
+| `--bg` | `#0e0e0c` | `#f4f2ec` | window ground |
+| `--ground` | `#0e0e0c` | `#f4f2ec` | overall ground |
+| `--surface` | `#171715` | `#ffffff` | panels, cards |
+| `--surface-2` | `#1e1d1a` | `#faf8f2` | input backgrounds |
+| `--surface-3` | `#262520` | `#f0eee6` | subtle elevation |
+| `--ink` | `#f4f2ec` | `#111111` | primary text |
+| `--ink-muted` | `#a9a69c` | `#5c594f` | secondary text |
+| `--ink-faint` | `#8f8c83` | `#6b685f` | faint labels |
+| `--rule` | `#2b2a25` | `#dcd9cf` | 1px hairlines |
+| `--rule-strong` | `#45423a` | `#b8b4a6` | 1px strong rules |
+| `--accent` | `#f5c400` | `#f5c400` | live bands, focal action |
+| `--on-accent` | `#111111` | `#111111` | text on accent fill |
+| `--accent-ink` | `#f5c400` | `#7a6300` | accent text on theme ground |
+| `--accent-soft` | `rgba(245,196,0,0.18)` | `rgba(245,196,0,0.2)` | soft accent |
+| `--accent-line` | `rgba(245,196,0,0.55)` | `#7a6300` | focus/selection line |
+| `--focus-ring` | `#f5c400` | `#111111` | focus outline |
+| `--selection-bg` | `#f5c400` | `#111111` | selection background |
+| `--selection-fg` | `#111111` | `#111111` | selection foreground |
+| `--danger` | `#c92a1d` | `#b3261e` | error states |
+| `--danger-ink` | `#ffffff` | `#ffffff` | text on danger |
+| `--danger-text` | `#ff9c90` | `#a3211a` | error copy |
+| `--ok-text` | `#8fd19a` | `#1f6b32` | success/ok |
+| `--ground-2` | `#121210` | `#efede5` | secondary ground |
 
-Radius: 3px controls, 0px blocks. Font: Segoe UI / system-ui for UI,
-`ui-monospace` + Cascadia Code for numbers and paths.
+## Typography
 
-## Surfaces
+- **Display Font:** Fira Sans, "Segoe UI", system-ui, -apple-system, sans-serif (700/800, sentence-case, 26px sign titles)
+- **Body Font:** system-ui, -apple-system, sans-serif (14px base, 1.45 line-height)
+- **Mono Font:** JetBrains Mono, ui-monospace, "Cascadia Mono", Consolas, monospace (timecodes, hotkey caps, counters, tabular numerals)
+- **Label Font:** JetBrains Mono, 9.5–11px, uppercase, letter-spacing 0.05–0.1em
 
-- **Header:** wordmark, compact dependency status (dot + "Ready"/"Setup"),
-  theme toggle, and the primary "Clip now" action with its keychip.
-- **Channels block:** add field, hotkey legend, and channel rows. Each row
-  shows the active-channel radio, name, status chip (label + dot), buffered
-  seconds with progress bar, and a reason line when state is not buffering.
-- **Hotkeys block:** each row holds the capture chip, seconds field, enable
-  switch, conflict warning when applicable, and remove.
-- **Recent clips block:** list rows with a thumbnail placeholder on leave,
-  channel/name/time, and play/rename/delete actions on hover.
-- **Settings block:** stacked sections (Theme, Clips & buffer, Feedback,
-  System, Twitch sign-in, Hotkeys) using the same segmented-control and
-  toggle primitives; mode-specific hint text for clip mode, buffer size clamped
-  to cover the longest hotkey plus 15 seconds.
-- **Empty states:** honest copy ("No channels yet," "No clips yet") with no
-  fabricated data.
-- **Toasts:** fixed bottom-right, success/error/info, auto-dismiss, compact
-  dismiss button.
+## Layout
 
-## Accessibility & motion
+- **Topbar:** 64px sticky bar, brand mark "CH", workspace nav, add-channel field, tools-status chip, Clip now primary action with yellow keycap, theme toggle, window controls. Tauri drag region; decorations: false.
+- **Main column:** Sign bands stacked flex, each 92px min height, gap 10px. Summary band full width showing "Channels N monitored → M live Buffer mm:ss". Individual bands: state plaque left, channel name + message center, mono readout + pictogram tile right, tick-ruled buffer scale bottom.
+- **Rail (340px):** Hotkeys card (list with enable switch, seconds field, conflict warning, remove) + Recent clips card (thumbnail/channel-initial, channel name, time, play/rename/delete, folder action). Below 1080px becomes two-column row under channels.
+- **Settings:** Signed yellow header, directory nav on left, standard control sections (Appearance, Clips & buffer, Feedback, System, Twitch sign-in, Hotkeys). Both themes render identically with inverted pigments.
 
-- Readable contrast in both themes (≥4.5:1 body), visible `:focus-visible`
-  rings from the accent color, text labels alongside status colors.
-- One authored moment per interaction: hover states, a toggle transition, the
-  active-channel inset, and a toast entrance — exponential ease-out from an
-  already-visible default, honoring `prefers-reduced-motion`.
-- Browser surfaces themed from the palette: selection, caret, custom scrollbars,
-  focus rings.
+## Elevation & Depth
 
-## Craft floor
+- **Flat-by-default:** Surfaces are flat at rest. No offset shadows outside neobrutalist worlds.
+- **1px lift** on :focus-visible, :hover of interactive, and active state of buttons/chips — `0 1px 2px rgba(0,0,0,0.08)` in dark, `0 1px 2px rgba(0,0,0,0.04)` in light.
+- **Toggle/knob** state change: `background: var(--accent)` / `transform: translateX(16px)` / `background: var(--on-accent)` when checked.
 
-Verified against the built result: contrast ≥4.5:1 body / ≥3:1 large text,
-flat surfaces with depth via 1px translucent borders and border-color lift on
-hover (no drop shadows), tight groups with generous section separation, body
-measure 65–75ch, display max 6rem, tracking floor -0.04em, hover/disabled/
-loading/error/empty states covered, selection/caret/scrollbars/focus rings
-themed, copy in the product's own language, and every brief requirement present
-and findable within seconds.
+## Components
+
+- **Sign band:** grid 3-col: state plaque (196px), channel name+message (1fr), mono readout+tile (104px) + bottom tick scale. Borders: 1px var(--rule), corners 2px. Live band: var(--accent) ground, var(--on-accent) fg. Error band: var(--danger) ground, var(--danger-ink) fg. Target band inverts per theme.
+- **Topbar brand:** CH tile 34px × 34px, black on accent fill. Wordmark 22px Fira Sans 800 sentence-case.
+- **Hotkey chip:** mono Fira Mono kbd, accent bg, on-accent fg, 2px radius, Esc to cancel, Ctrl+Alt+Super required for global.
+- **Toggle switch:** 30×18 track, 18px knob, accent fill / on-accent knob when checked. Flat at rest.
+- **Recent clip card:** 72×72 thumbnail (16:10), channel monogram, name, time, play/rename/delete buttons. Grid: thumb|name+time|actions.
+- **Input field:** 1px var(--rule) border, var(--surface-2) bg, 2px radius, var(--ink) fg, var(--accent-ink) on focus. 6-digit hex fallback for accent picker.
+- **Settings signed header:** yellow background, black text, 2px rule bottom, 30px height, gear icon 22px left, h2 "Settings" 24px 700, mono sub-text "Changes save automatically" 10px 600.
+
+## Do's and Don'ts
+
+### Do:
+- Use yellow `#f5c400` only on live bands, Clip now, and numeric readout — never as a general accent.
+- Invert the target band per theme: black on light, paper-white on dark — and have it persist when the target is Error.
+- Use Fira Sans 700/800 for sign titles in sentence-case, JetBrains Mono for timecodes/hotkey caps/counters with tabular numerals.
+- Keep the tick-ruled buffer scale at the bottom of each channel band, 10% steps, no other gradients.
+- Keep Settings as a signed yellow directory of standard controls, both themes rendering identically with inverted pigments.
+- Keep the split-flap 180ms rotateX ease-out state-word flip, disabled under `prefers-reduced-motion`.
+
+### Don't:
+- Use yellow as a general-purpose accent color; it is rationed.
+- Carry gradient text, decorative glass/blur, or hard offset shadows outside a neobrutalist world.
+- Place the target band's pigment the same as the live band — it must invert per theme.
+- Use system display faces or emoji icons anywhere in the UI.
+- Omit the tick-scale on the buffer readout or replace it with a flat progress bar.
+- Let Settings contain glass panels, cards-inside-cards, or backdrop-blur effects.
+
+## Map
+
+`src/devMock.ts`
+
+Full: `.impeccable/design-full.md` (read a section when you need its detail)

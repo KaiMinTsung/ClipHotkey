@@ -1,11 +1,13 @@
 use crate::error::AppError;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 pub const MIN_CLIP_SECONDS: u32 = 10;
 pub const MAX_CLIP_SECONDS: u32 = 120;
 pub const BUFFER_MARGIN_SECONDS: u32 = 15;
 pub const DEFAULT_BUFFER_SECONDS: u32 = 120;
+pub const DEFAULT_ACCENT: &str = "#f5c400";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -85,6 +87,97 @@ pub fn normalize_binding(binding: &str) -> String {
     parts.join("+")
 }
 
+const MODIFIER_PARTS: [&str; 10] = [
+    "ctrl",
+    "control",
+    "alt",
+    "option",
+    "shift",
+    "super",
+    "cmd",
+    "command",
+    "commandorcontrol",
+    "meta",
+];
+
+const STRONG_MODIFIER_PARTS: [&str; 9] = [
+    "ctrl",
+    "control",
+    "alt",
+    "option",
+    "super",
+    "meta",
+    "cmd",
+    "command",
+    "commandorcontrol",
+];
+
+/// A global hotkey fires while any app has focus, so a bare printable key (or
+/// Shift + key) would hijack normal typing everywhere on the desktop. Allow
+/// function keys on their own and anything held with Ctrl/Alt/Super; reject
+/// modifier-only chords and multi-key sequences.
+pub fn binding_is_safe(binding: &str) -> bool {
+    let parts: Vec<String> = binding
+        .split('+')
+        .map(|part| part.trim().to_lowercase())
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return false;
+    }
+    let has_strong_modifier = parts
+        .iter()
+        .any(|part| STRONG_MODIFIER_PARTS.contains(&part.as_str()));
+    let keys: Vec<&String> = parts
+        .iter()
+        .filter(|part| !MODIFIER_PARTS.contains(&part.as_str()))
+        .collect();
+    if keys.len() != 1 {
+        return false;
+    }
+    let key = keys[0].as_str();
+    let is_function_key = key
+        .strip_prefix('f')
+        .is_some_and(|number| number.parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)));
+    has_strong_modifier || is_function_key
+}
+
+/// Hotkeys that should be handed to the OS, plus warnings for entries that
+/// were dropped. Configs may legitimately contain duplicate bindings (the UI
+/// warns about them), but the OS rejects registering the same key twice, so
+/// only the first enabled hotkey for a binding is kept. Unsafe bindings are
+/// never handed to the OS even if they reach this layer.
+pub struct RegistrationPlan {
+    pub hotkeys: Vec<HotkeyConfig>,
+    pub warnings: Vec<String>,
+}
+
+pub fn registration_plan(hotkeys: &[HotkeyConfig]) -> RegistrationPlan {
+    let mut seen = HashSet::new();
+    let mut plan = RegistrationPlan {
+        hotkeys: Vec::new(),
+        warnings: Vec::new(),
+    };
+    for hotkey in hotkeys.iter().filter(|hotkey| hotkey.enabled) {
+        if !binding_is_safe(&hotkey.binding) {
+            plan.warnings.push(format!(
+                "Hotkey '{}' was not registered: use F1-F24 or combine the key with Ctrl, Alt, or Super.",
+                hotkey.binding
+            ));
+            continue;
+        }
+        if !seen.insert(normalize_binding(&hotkey.binding)) {
+            plan.warnings.push(format!(
+                "Hotkey '{}' is already used by another hotkey, so it was not registered.",
+                hotkey.binding
+            ));
+            continue;
+        }
+        plan.hotkeys.push(hotkey.clone());
+    }
+    plan
+}
+
 /// Pairs of enabled hotkey ids that would fire on the same key combination.
 pub fn find_conflicts(hotkeys: &[HotkeyConfig]) -> Vec<(String, String)> {
     let enabled: Vec<&HotkeyConfig> = hotkeys.iter().filter(|hotkey| hotkey.enabled).collect();
@@ -110,12 +203,44 @@ pub struct AppConfig {
     pub theme: Theme,
     pub notifications: bool,
     pub sound: bool,
+    /// Custom confirmation sound. `None` uses the bundled chime.
+    #[serde(default)]
+    pub clip_sound: Option<PathBuf>,
+    /// Volume for the confirmation sound (0.0 - 1.0).
+    #[serde(default = "default_sound_volume")]
+    pub sound_volume: f32,
+    #[serde(default = "default_accent")]
+    pub accent: String,
     pub start_with_system: bool,
     pub minimize_to_tray: bool,
     #[serde(default)]
     pub clip_mode: ClipMode,
     pub twitch_client_id: Option<String>,
     pub streamlink_path: String,
+}
+
+fn default_accent() -> String {
+    DEFAULT_ACCENT.to_string()
+}
+
+fn default_sound_volume() -> f32 {
+    0.6
+}
+
+/// Keep hand-edited configs from breaking the accent tokens. Accepts
+/// `#rgb`/`#rrggbb` (with or without the hash) and returns lowercase
+/// `#rrggbb`; anything else falls back to the house violet.
+pub fn normalize_accent(value: &str) -> Option<String> {
+    let hex = value.trim().strip_prefix('#').unwrap_or(value.trim());
+    if !matches!(hex.len(), 3 | 6) || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let expanded: String = if hex.len() == 3 {
+        hex.chars().flat_map(|c| [c, c]).collect()
+    } else {
+        hex.to_string()
+    };
+    Some(format!("#{}", expanded.to_ascii_lowercase()))
 }
 
 impl Default for AppConfig {
@@ -139,6 +264,9 @@ impl Default for AppConfig {
             theme: Theme::Dark,
             notifications: true,
             sound: true,
+            clip_sound: None,
+            sound_volume: default_sound_volume(),
+            accent: default_accent(),
             start_with_system: false,
             minimize_to_tray: true,
             clip_mode: ClipMode::LocalOnly,
@@ -174,6 +302,9 @@ impl AppConfig {
                     ClipMode::LocalOnly
                 }
             });
+        // A stale or hand-edited unsafe binding must not discard unrelated
+        // settings: drop it on load and let the user rebind in the UI.
+        config.hotkeys.retain(|hotkey| binding_is_safe(&hotkey.binding));
         config.validate()?;
         Ok(config)
     }
@@ -201,6 +332,12 @@ impl AppConfig {
             if hotkey.binding.trim().is_empty() {
                 return Err(AppError::InvalidConfig("A hotkey binding cannot be empty".into()));
             }
+            if !binding_is_safe(&hotkey.binding) {
+                return Err(AppError::InvalidConfig(format!(
+                    "Hotkey '{}' is unsafe for a global shortcut. Use F1-F24 or combine the key with Ctrl, Alt, or Super.",
+                    hotkey.binding
+                )));
+            }
         }
 
         let longest = self
@@ -213,6 +350,15 @@ impl AppConfig {
         let required = longest + BUFFER_MARGIN_SECONDS;
         if self.buffer_seconds < required {
             self.buffer_seconds = required;
+        }
+
+        self.accent = normalize_accent(&self.accent).unwrap_or_else(default_accent);
+        if self
+            .clip_sound
+            .as_ref()
+            .is_some_and(|path| path.as_os_str().is_empty())
+        {
+            self.clip_sound = None;
         }
 
         Ok(())
@@ -239,15 +385,40 @@ pub fn official_clip_failure_message(local_saved: bool, error: &str) -> String {
     }
 }
 
-/// Settings that only affect presentation or feedback must not tear down live
-/// ffmpeg capture sessions when they are saved.
-pub fn needs_buffer_restart(old: &AppConfig, new: &AppConfig) -> bool {
-    old.quality != new.quality
+/// In `both` mode the local save has already played the confirmation sound, so
+/// the official clip must stay silent to avoid a double chime.
+pub fn should_play_official_clip_sound(local_saved: bool, sound_enabled: bool) -> bool {
+    sound_enabled && !local_saved
+}
+
+/// How a config change should be applied to running capture sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferApplyPlan {
+    /// Tear down every capture and start wanted channels again because a
+    /// capture setting (quality, buffer depth, streamlink path, local mode)
+    /// changed.
+    pub restart_all: bool,
+    /// Reconcile running channels with the configured list (`restart_all`
+    /// implies this).
+    pub sync_channels: bool,
+}
+
+/// Settings that only affect presentation, feedback, the clip target, the
+/// channel list, or the output folder must not tear down live ffmpeg capture
+/// sessions when they are saved.
+pub fn buffer_apply_plan(old: &AppConfig, new: &AppConfig) -> BufferApplyPlan {
+    let restart_all = old.quality != new.quality
         || old.buffer_seconds != new.buffer_seconds
-        || old.channels != new.channels
-        || old.active_channel != new.active_channel
         || old.streamlink_path != new.streamlink_path
-        || (old.clip_mode == ClipMode::TwitchOnly) != (new.clip_mode == ClipMode::TwitchOnly)
+        || (old.clip_mode == ClipMode::TwitchOnly) != (new.clip_mode == ClipMode::TwitchOnly);
+    BufferApplyPlan {
+        restart_all,
+        sync_channels: restart_all || old.channels != new.channels,
+    }
+}
+
+pub fn needs_buffer_restart(old: &AppConfig, new: &AppConfig) -> bool {
+    buffer_apply_plan(old, new).restart_all
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -384,6 +555,41 @@ mod tests {
     }
 
     #[test]
+    fn registration_plan_keeps_the_first_of_duplicate_bindings() {
+        let hotkeys = vec![
+            HotkeyConfig::new("a", "F12", 30),
+            HotkeyConfig::new("b", "f12", 15),
+            HotkeyConfig::new("c", "F9", 60),
+        ];
+
+        let plan = registration_plan(&hotkeys);
+
+        assert_eq!(
+            plan.hotkeys
+                .iter()
+                .map(|h| h.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["a", "c"]
+        );
+        assert_eq!(plan.warnings.len(), 1);
+        assert!(plan.warnings[0].to_lowercase().contains("f12"));
+    }
+
+    #[test]
+    fn registration_plan_skips_disabled_hotkeys_without_warnings() {
+        let mut hotkeys = vec![
+            HotkeyConfig::new("a", "F9", 30),
+            HotkeyConfig::new("b", "F9", 15),
+        ];
+        hotkeys[1].enabled = false;
+
+        let plan = registration_plan(&hotkeys);
+
+        assert_eq!(plan.hotkeys.len(), 1);
+        assert!(plan.warnings.is_empty());
+    }
+
+    #[test]
     fn missing_tools_produce_actionable_install_hints() {
         let status = DependencyStatus {
             ffmpeg: false,
@@ -457,15 +663,101 @@ mod tests {
     }
 
     #[test]
-    fn quality_and_channel_changes_restart_buffers() {
+    fn capture_setting_changes_restart_buffers() {
         let old = AppConfig::default();
         let mut new = old.clone();
         new.quality = Quality::P720;
         assert!(needs_buffer_restart(&old, &new));
 
         let mut new = old.clone();
-        new.channels.push("someone".to_string());
+        new.buffer_seconds = old.buffer_seconds + 30;
         assert!(needs_buffer_restart(&old, &new));
+    }
+
+    #[test]
+    fn selecting_active_channel_or_changing_output_dir_keeps_buffers_running() {
+        let old = AppConfig::default();
+        let mut new = old.clone();
+        new.active_channel = Some("someone".to_string());
+        let plan = buffer_apply_plan(&old, &new);
+        assert!(!plan.restart_all);
+        assert!(!plan.sync_channels);
+
+        let mut new = old.clone();
+        new.output_dir = old.output_dir.join("other");
+        let plan = buffer_apply_plan(&old, &new);
+        assert!(!plan.restart_all);
+        assert!(!plan.sync_channels);
+    }
+
+    #[test]
+    fn channel_list_changes_sync_without_restarting_live_buffers() {
+        let old = AppConfig::default();
+        let mut new = old.clone();
+        new.channels.push("someone".to_string());
+        let plan = buffer_apply_plan(&old, &new);
+        assert!(!plan.restart_all);
+        assert!(plan.sync_channels);
+    }
+
+    #[test]
+    fn single_key_global_hotkeys_are_rejected() {
+        for safe in [
+            "F9",
+            "f24",
+            "Ctrl+Shift+C",
+            "Alt+Q",
+            "Super+K",
+            "Ctrl+Alt+K",
+        ] {
+            assert!(binding_is_safe(safe), "{safe} should be safe");
+        }
+        for unsafe_binding in [
+            "",
+            "K",
+            "Shift+K",
+            "Ctrl",
+            "Ctrl+Shift",
+            "Ctrl+Shift+K+J",
+            "Space",
+        ] {
+            assert!(
+                !binding_is_safe(unsafe_binding),
+                "{unsafe_binding} should be unsafe"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_rejects_unsafe_hotkey_binding() {
+        let mut config = AppConfig::default();
+        config.hotkeys[0].binding = "K".to_string();
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn loading_config_drops_unsafe_bindings_and_keeps_safe_ones() {
+        let dir = temp_config_dir();
+        let path = AppConfig::config_path(&dir);
+        let mut config = AppConfig::default();
+        config.hotkeys = vec![
+            HotkeyConfig::new("unsafe", "K", 30),
+            HotkeyConfig::new("safe", "Ctrl+Shift+C", 15),
+        ];
+        config.save(&path).unwrap();
+
+        let loaded = AppConfig::load(&path).unwrap();
+        assert_eq!(loaded.hotkeys.len(), 1);
+        assert_eq!(loaded.hotkeys[0].id, "safe");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn official_clip_sound_is_silent_when_local_save_already_played() {
+        assert!(!should_play_official_clip_sound(true, true));
+        assert!(!should_play_official_clip_sound(true, false));
+        assert!(should_play_official_clip_sound(false, true));
+        assert!(!should_play_official_clip_sound(false, false));
     }
 
     #[test]

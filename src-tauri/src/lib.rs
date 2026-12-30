@@ -105,13 +105,27 @@ pub fn run() {
                 buffers.sync_channels(&config);
             }
 
-            hotkeys::register_all(&app_handle, &hotkey_configs)?;
+            // A bad or duplicate hotkey must never stop the app from starting.
+            match hotkeys::register_all(&app_handle, &hotkey_configs) {
+                Ok(warnings) => {
+                    for warning in warnings {
+                        emit(&app_handle, AppEvent::Error(warning));
+                    }
+                }
+                Err(error) => emit(
+                    &app_handle,
+                    AppEvent::Error(format!("Could not register hotkeys: {error}")),
+                ),
+            }
 
             if config.start_with_system {
                 use tauri_plugin_autostart::ManagerExt;
-                app_handle.autolaunch().enable().map_err(|error| {
-                    error::AppError::Other(format!("Could not enable autostart: {error}"))
-                })?;
+                if let Err(error) = app_handle.autolaunch().enable() {
+                    emit(
+                        &app_handle,
+                        AppEvent::Error(format!("Could not enable autostart: {error}")),
+                    );
+                }
             }
 
             tray::setup(&app_handle)?;
@@ -138,6 +152,7 @@ pub fn run() {
             commands::delete_clip,
             commands::open_clips_folder,
             commands::play_clip,
+            commands::preview_clip_sound,
             commands::twitch_login,
             commands::twitch_logout,
             commands::twitch_status,

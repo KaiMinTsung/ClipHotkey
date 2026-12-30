@@ -14,16 +14,21 @@
       {
         "label": "main",
         "title": "ClipHotkey",
-        "width": 1120,
-        "height": 740,
-        "minWidth": 820,
-        "minHeight": 600,
+        "width": 1200,
+        "height": 780,
+        "minWidth": 900,
+        "minHeight": 620,
         "center": true,
-        "resizable": true
+        "resizable": true,
+        "decorations": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/thumbnails/*"]
+      }
     }
   },
   "bundle": {
@@ -34,6 +39,13 @@
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "both",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    }
   }
 }
